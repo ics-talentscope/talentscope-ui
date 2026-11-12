@@ -12,6 +12,9 @@
     "build:skill-match": "esbuild ../python/vendor/skill_match_entry.ts --bundle --platform=node --format=cjs --target=node18 --outfile=../python/vendor/skill_match.cjs"
   },
   "dependencies": {
+    "@fortawesome/fontawesome-svg-core": "^7.3.1",
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
+    "@fortawesome/react-fontawesome": "^3.5.0",
     "@next/env": "^16.2.6",
     "@radix-ui/react-slot": "^1.2.4",
     "@vladmandic/face-api": "^1.7.15",
