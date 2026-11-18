@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { Open_Sans } from "next/font/google";
 import "./globals.css";
 import "plyr/dist/plyr.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -13,6 +14,13 @@ const jakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700", "800"],
 });
 
+const openSans = Open_Sans({
+  subsets: ["latin"],
+  variable: "--font-open-sans",
+  display: "swap",
+  weight: ["400", "500", "600", "700"],
+});
+
 export const metadata: Metadata = {
   title: APP_NAME,
   description: APP_DESCRIPTION,
@@ -22,31 +30,23 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" className="aqua" suppressHydrationWarning>
       <head />
       <body
-        className={`${jakarta.variable} ${jakarta.className} bg-background text-foreground antialiased transition-colors duration-300 min-h-screen`}
+        className={`${jakarta.variable} ${jakarta.className} ${openSans.variable} bg-background text-foreground antialiased transition-colors duration-300 min-h-screen`}
       >
         <Script id="theme-script" strategy="beforeInteractive">
           {`
            (function() {
              try {
                var saved = localStorage.getItem('theme');
-               var themes = ["light", "dark", "blue", "purple", "emerald", "rose", "sunset"];
-               if (localStorage.getItem('theme-default-dark-v2') !== '1') {
-                 localStorage.setItem('theme-default-dark-v2', '1');
-                 if (!saved || saved === 'light' || themes.indexOf(saved) === -1) {
-                   saved = 'dark';
-                   localStorage.setItem('theme', 'dark');
-                 }
-               }
-               var theme = saved && themes.indexOf(saved) !== -1 ? saved : "dark";
-               document.documentElement.classList.remove("dark", "blue", "purple", "emerald", "rose", "sunset");
-               if (theme !== "light") {
-                 document.documentElement.classList.add(theme);
-               }
+               var themes = ["misty-mountains", "aqua", "mustangs"];
+               var theme = saved && themes.indexOf(saved) !== -1 ? saved : "aqua";
+               document.documentElement.classList.remove("dark", "blue", "purple", "emerald", "rose", "sunset", "misty-mountains", "aqua", "mustangs");
+               document.documentElement.classList.add(theme);
+               localStorage.setItem('theme', theme);
              } catch (e) {
-               document.documentElement.classList.add("dark");
+               document.documentElement.classList.add("aqua");
              }
            })();
          `}
