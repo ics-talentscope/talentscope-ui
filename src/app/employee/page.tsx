@@ -308,9 +308,12 @@ export default function EmployeeLoginPage() {
     setError("");
     setInfo("");
 
-    const trimmedId = employeeId.trim();
-    if (!trimmedId) {
+    if (!employeeId.trim()) {
       setError("Please enter your Employee ID.");
+      return;
+    }
+    if (/\s/.test(employeeId)) {
+      setError("Employee ID or email cannot contain spaces.");
       return;
     }
 
@@ -320,7 +323,7 @@ export default function EmployeeLoginPage() {
       const response = await fetch("/api/employee/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ employee_id: trimmedId, password }),
+        body: JSON.stringify({ employee_id: employeeId, password }),
       });
 
       let result: any = null;
@@ -338,8 +341,8 @@ export default function EmployeeLoginPage() {
       if (result && result.status === "first_time_modal") {
         setFirstTimeModalData({
           token: result.token,
-          employee_id: result.employee?.employee_id || trimmedId,
-          full_name: result.employee?.full_name || trimmedId,
+          employee_id: result.employee?.employee_id || employeeId,
+          full_name: result.employee?.full_name || employeeId,
           mustChangePassword: result.mustChangePassword === true,
         });
         setChangePasswordMode(result.mustChangePassword === true);
@@ -351,7 +354,7 @@ export default function EmployeeLoginPage() {
 
       if (result && result.status === "first_time") {
         const orgParam = org ? `&org=${encodeURIComponent(org)}` : "";
-        router.push(`/employee/set-password?employee_id=${encodeURIComponent(trimmedId)}${orgParam}`);
+        router.push(`/employee/set-password?employee_id=${encodeURIComponent(employeeId)}${orgParam}`);
         return;
       }
 

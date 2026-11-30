@@ -367,24 +367,29 @@ export default function EmployeeAuthGate({ children }: { children: React.ReactNo
       reason && typeof reason === "string"
         ? `/employee?reason=${encodeURIComponent(reason)}`
         : "/employee";
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 3000);
     try {
       const res = await fetch(`/api/employee/auth/logout${reasonQuery}`, {
         method: "POST",
         credentials: "include",
         cache: "no-store",
+        signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
       const microsoftLogoutUrl =
         typeof data?.microsoftLogoutUrl === "string" ? data.microsoftLogoutUrl.trim() : "";
       // End the Microsoft Entra session so the next Infinite Login asks for credentials.
       if (microsoftLogoutUrl) {
-        window.location.assign(microsoftLogoutUrl);
+        window.location.replace(microsoftLogoutUrl);
         return;
       }
-    } catch {
-      // Fall through to local redirect if logout API is unavailable.
+    } catch (error) {
+      console.warn("Employee logout service was unavailable; returning to the portal home.", error);
+    } finally {
+      window.clearTimeout(timeout);
     }
-    router.push(fallback);
+    window.location.replace(fallback);
   }
 
   const employeeName =

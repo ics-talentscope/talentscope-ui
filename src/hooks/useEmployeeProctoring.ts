@@ -56,6 +56,7 @@ export function useEmployeeProctoring(options: {
   const [warningCount, setWarningCount] = useState(initialProctoring?.warningCount ?? 0);
   const [showProctorWarning, setShowProctorWarning] = useState<string | null>(null);
   const lastTriggerRef = useRef<Record<string, number>>({});
+  const warningActiveRef = useRef(false);
   const autoSubmitTriggeredRef = useRef(false);
   const everHadFullscreenRef = useRef(false);
   const runningStartedAtRef = useRef<number | null>(null);
@@ -133,6 +134,7 @@ export function useEmployeeProctoring(options: {
   const triggerProctorWarning = useCallback(
     (violationType: string, detail?: string) => {
       if (phase !== "running") return;
+      if (warningActiveRef.current) return;
       if (autoSubmitTriggeredRef.current) return;
 
       const startedAt = runningStartedAtRef.current;
@@ -151,6 +153,7 @@ export function useEmployeeProctoring(options: {
           : EMPLOYEE_PROCTOR_VIOLATION_COOLDOWN_MS;
       if (nowMs - lastForType < cooldown) return;
       lastTriggerRef.current[violationType] = nowMs;
+      warningActiveRef.current = true;
 
       void (async () => {
         const serverState = await persistProctorViolation(violationType, detail);
@@ -187,6 +190,7 @@ export function useEmployeeProctoring(options: {
 
   const dismissWarning = useCallback(async () => {
     setShowProctorWarning(null);
+    warningActiveRef.current = false;
     await requestFullscreen();
     if (!isFullscreenActive()) {
       triggerProctorWarning("Fullscreen Mode Exited");
@@ -438,6 +442,7 @@ export function useEmployeeProctoring(options: {
     canvas.height = 24;
     let badSince: number | null = null;
     let badReason = "";
+    let warningIssued = false;
     let lastSignature = "";
     let identicalFrames = 0;
 
@@ -474,6 +479,8 @@ export function useEmployeeProctoring(options: {
       const now = Date.now();
       if (!reason) {
         badSince = null;
+        badReason = "";
+        warningIssued = false;
         return;
       }
       if (badSince == null || reason !== badReason) {
@@ -481,10 +488,9 @@ export function useEmployeeProctoring(options: {
         badReason = reason;
         return;
       }
-      if (now - badSince >= 4000) {
+      if (!warningIssued && now - badSince >= 4000) {
         triggerProctorWarning(reason.includes("frozen") ? "Camera Feed Frozen" : "Camera Blocked or Closed", reason);
-        badSince = now;
-        identicalFrames = 0;
+        warningIssued = true;
       }
     }, 1000);
 
