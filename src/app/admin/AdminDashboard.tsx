@@ -68,6 +68,16 @@ import {
   UserX,
   GraduationCap,
 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import dynamic from "next/dynamic";
 import { formatPortalTimestamp } from "@/lib/portal-format";
 const SystemMonitor = dynamic(() => import("@/components/admin/monitor/SystemMonitor"), { ssr: false });
@@ -1297,6 +1307,7 @@ export default function AdminDashboard() {
     | "requirements"
     | "logs"
     | "system-logs"
+    | "candidate-analytics"
     | "employee-portal"
     | "ingestion"
     | "percentage"
@@ -1396,6 +1407,10 @@ export default function AdminDashboard() {
   const [requirementDateFilter, setRequirementDateFilter] = useState("all");
   const [requirementSkillFilter, setRequirementSkillFilter] = useState("all");
   const [candidateSearch, setCandidateSearch] = useState("");
+  const [candidateAnalyticsSearch, setCandidateAnalyticsSearch] = useState("");
+  const [candidateAnalyticsResultsOpen, setCandidateAnalyticsResultsOpen] = useState(true);
+  const [candidateAnalyticsCandidateId, setCandidateAnalyticsCandidateId] = useState("");
+  const [candidateAnalyticsJdId, setCandidateAnalyticsJdId] = useState("");
   const [outboxSearch, setOutboxSearch] = useState("");
   const [expandedJdId, setExpandedJdId] = useState<string | null>(null);
 
@@ -1530,6 +1545,7 @@ export default function AdminDashboard() {
         case "portal-config": return canManagePortalConfig;
         case "logs": return adminPermissions.systemLogs && portalSettings.showSystemLogsViewer;
         case "system-logs": return adminPermissions.systemLogs;
+        case "candidate-analytics": return adminPermissions.candidates;
         case "profile-name":
         case "profile-employee-id":
         case "profile-role":
@@ -1576,6 +1592,7 @@ export default function AdminDashboard() {
       "portal-config",
       "logs",
       "system-logs",
+      "candidate-analytics",
     ] as const
   ).some(tabAllowed);
 
@@ -1596,6 +1613,7 @@ export default function AdminDashboard() {
         "portal-config",
         "logs",
         "system-logs",
+        "candidate-analytics",
       ] as const
     ).find(tabAllowed);
     if (first) setActiveTab(first);
@@ -5468,6 +5486,68 @@ export default function AdminDashboard() {
     );
   });
 
+  const analyticsCandidates = scoredResumes.filter((candidate) => {
+    const query = candidateAnalyticsSearch.trim().toLowerCase();
+    if (!query) return true;
+    return [
+      candidate.parsed?.personal?.fullName,
+      candidate.parsed?.personal?.email,
+      candidate.filename,
+      ...(candidate.parsed?.skills?.technical || []),
+    ].some((value) => String(value || "").toLowerCase().includes(query));
+  });
+  const analyticsCandidate =
+    analyticsCandidates.find((candidate) => String(candidate.id) === candidateAnalyticsCandidateId) ||
+    analyticsCandidates[0] ||
+    null;
+  const analyticsJd =
+    jds.find((jd) => jd.id === candidateAnalyticsJdId) ||
+    jds.find((jd) => jd.id === selectedJdId) ||
+    jds[0] ||
+    null;
+  const analyticsMatch = analyticsCandidate && analyticsJd?.jdText
+    ? calculateSkillMatch(candidateMatchText(analyticsCandidate), analyticsJd.jdText)
+    : null;
+  const analyticsExperienceYears = analyticsCandidate
+    ? (analyticsCandidate.parsed?.experience || []).reduce((total: number, entry: any) => {
+        const start = new Date(String(entry.startDate || ""));
+        const end = entry.current || !entry.endDate ? new Date() : new Date(String(entry.endDate));
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return total;
+        return total + (end.getTime() - start.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
+      }, 0)
+    : 0;
+  const analyticsExpectedYears = String(analyticsJd?.jdText || "").match(
+    /(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)(?:\s+of)?/i
+  )?.[1];
+  const analyticsCertifications = analyticsCandidate?.parsed?.certifications || [];
+  const analyticsProjects = analyticsCandidate?.parsed?.projects || [];
+  const analyticsAssessmentValue =
+    analyticsCandidate?.analysis?.overallScore ?? analyticsCandidate?.report?.jdMatchScore;
+  const analyticsAssessment =
+    analyticsAssessmentValue === null || analyticsAssessmentValue === undefined || analyticsAssessmentValue === ""
+      ? Number.NaN
+      : Number(analyticsAssessmentValue);
+  const analyticsHasAssessment = Number.isFinite(analyticsAssessment);
+  const analyticsRequiresCertification = /certification|certified|license|licensure/i.test(
+    String(analyticsJd?.jdText || "")
+  );
+  const analyticsRequiresProjects = /\bprojects?\b/i.test(String(analyticsJd?.jdText || ""));
+  const analyticsComparison = [
+    ...(analyticsMatch ? [{ dimension: "Skills match", candidate: analyticsMatch.score, roleTarget: 100 }] : []),
+    ...(analyticsExpectedYears
+      ? [{ dimension: "Experience", candidate: Math.min(100, (analyticsExperienceYears / Number(analyticsExpectedYears)) * 100), roleTarget: 100 }]
+      : []),
+    ...(analyticsRequiresCertification
+      ? [{ dimension: "Certifications", candidate: analyticsCertifications.length ? 100 : 0, roleTarget: 100 }]
+      : []),
+    ...(analyticsRequiresProjects
+      ? [{ dimension: "Projects", candidate: analyticsProjects.length ? 100 : 0, roleTarget: 100 }]
+      : []),
+    ...(analyticsHasAssessment
+      ? [{ dimension: "Assessment", candidate: Math.max(0, Math.min(100, analyticsAssessment)), roleTarget: 70 }]
+      : []),
+  ];
+
   const compiledSelectedJd = useMemo(() => {
     const jdText = jdSavedText.trim();
     const jdIsActive =
@@ -5834,7 +5914,9 @@ export default function AdminDashboard() {
     ...(canManagePortalConfig
       ? [{ id: "portal-config" as const, label: "Portal Config", icon: faGear }]
       : []),
-    { id: "profile-org-chart" as const, label: "Org Chart", icon: faSitemap },
+    ...(adminPermissions.candidates
+      ? [{ id: "candidate-analytics" as const, label: "Candidate Analytics", icon: faUserCheck }]
+      : []),
   ];
 
   const adminProfileTabs = [
@@ -5989,7 +6071,10 @@ export default function AdminDashboard() {
                   key={id}
                   type="button"
                   aria-current={activeTab === id ? "page" : undefined}
-                  onClick={() => setActiveTab(id)}
+                  onClick={() => {
+                    setActiveTab(id);
+                    router.push(`/admin?workspace=${encodeURIComponent(id)}`, { scroll: false });
+                  }}
                   className={activeTab === id ? "is-active" : ""}
                 >
                   {label}
@@ -8808,6 +8893,157 @@ export default function AdminDashboard() {
             )}
           </div>
         </Card>
+
+        {activeTab === "candidate-analytics" && (
+          <section className="space-y-5" aria-label="Candidate analytics dashboard">
+            <Card className="p-5 border-border bg-card shadow-sm">
+              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(240px,360px)] md:items-end">
+                <div className="space-y-2">
+                  <label htmlFor="candidate-analytics-search" className="text-xs font-bold text-muted-foreground">
+                    Search candidates
+                  </label>
+                  <input
+                    id="candidate-analytics-search"
+                    type="search"
+                    value={candidateAnalyticsSearch}
+                    onFocus={() => setCandidateAnalyticsResultsOpen(true)}
+                    onChange={(event) => {
+                      setCandidateAnalyticsSearch(event.target.value);
+                      setCandidateAnalyticsResultsOpen(true);
+                    }}
+                    placeholder="Search by name, email, resume, or skill"
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                  {candidateAnalyticsResultsOpen && (
+                  <div className="overflow-hidden rounded-lg border border-border/70">
+                    <div className="flex items-center justify-between border-b border-border/70 bg-muted/40 px-3 py-1.5">
+                      <span className="text-[11px] font-semibold text-muted-foreground">Matching candidates</span>
+                      <button
+                        type="button"
+                        onClick={() => setCandidateAnalyticsResultsOpen(false)}
+                        aria-label="Close candidate search results"
+                        title="Close search results"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto" role="listbox" aria-label="Matching candidates">
+                    {analyticsCandidates.slice(0, 6).map((candidate) => {
+                      const candidateId = String(candidate.id);
+                      const isSelected = analyticsCandidate?.id === candidate.id;
+                      const candidateName = candidate.parsed?.personal?.fullName || candidate.filename || "Unnamed candidate";
+                      return (
+                        <button
+                          key={candidateId}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => setCandidateAnalyticsCandidateId(candidateId)}
+                          className={`flex w-full items-center justify-between gap-3 border-b border-border/60 px-3 py-2 text-left last:border-0 ${isSelected ? "bg-primary/10" : "hover:bg-muted/60"}`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-foreground">{candidateName}</span>
+                            <span className="block truncate text-xs text-muted-foreground">{candidate.parsed?.personal?.email || candidate.filename || "Resume profile"}</span>
+                          </span>
+                          {isSelected && <span className="shrink-0 text-xs font-semibold text-primary">Selected</span>}
+                        </button>
+                      );
+                    })}
+                    {analyticsCandidates.length === 0 && (
+                      <p className="px-3 py-4 text-sm text-muted-foreground">No candidates match this search.</p>
+                    )}
+                  </div>
+                  </div>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="candidate-analytics-role" className="text-xs font-bold text-muted-foreground">Target role</label>
+                  <select
+                    id="candidate-analytics-role"
+                    value={analyticsJd?.id || ""}
+                    onChange={(event) => setCandidateAnalyticsJdId(event.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+                    disabled={jds.length === 0}
+                  >
+                    {jds.length === 0 ? (
+                      <option value="">No job descriptions available</option>
+                    ) : jds.map((jd) => (
+                      <option key={jd.id} value={jd.id}>
+                        {jd.fileName || extractJobTitleFromJd(jd.jdText || "", "Untitled role")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </Card>
+
+            {analyticsCandidate ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                  {[
+                    { label: "Skills match", value: analyticsMatch ? `${analyticsMatch.score}%` : "—", detail: analyticsMatch ? `${analyticsMatch.matchedCount} of ${analyticsMatch.requiredCount} role skills matched` : "Select a role with skill criteria" },
+                    { label: "Experience", value: `${analyticsExperienceYears.toFixed(1)} yrs`, detail: analyticsExpectedYears ? `Role target: ${analyticsExpectedYears}+ yrs` : "Role does not specify years" },
+                    { label: "Certifications", value: String(analyticsCertifications.length), detail: analyticsRequiresCertification ? "Certification requested by role" : "No certification requirement stated" },
+                    { label: "Projects", value: String(analyticsProjects.length), detail: analyticsRequiresProjects ? "Projects requested by role" : "No project requirement stated" },
+                    { label: "Assessment", value: analyticsHasAssessment ? `${Math.round(analyticsAssessment)}%` : "—", detail: analyticsHasAssessment ? "Existing resume assessment score" : "No assessment score recorded" },
+                  ].map((metric) => (
+                    <Card key={metric.label} className="p-4 border-border bg-card shadow-sm">
+                      <p className="text-xs font-semibold text-muted-foreground">{metric.label}</p>
+                      <p className="mt-1 text-2xl font-bold text-foreground">{metric.value}</p>
+                      <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{metric.detail}</p>
+                    </Card>
+                  ))}
+                </div>
+
+                <Card className="p-5 border-border bg-card shadow-sm">
+                  <div className="mb-4">
+                    <h2 className="text-base font-bold text-foreground">Candidate vs role expectations</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">Percentages compare resume evidence with requirements stated in the selected job description. Unspecified criteria are omitted.</p>
+                  </div>
+                  {analyticsComparison.length ? (
+                    <div className="h-[320px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={analyticsComparison} margin={{ top: 12, right: 20, bottom: 8, left: 8 }} barCategoryGap="28%" barGap={5}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                          <XAxis dataKey="dimension" tick={{ fill: "var(--foreground)", fontSize: 12 }} tickLine={false} axisLine={{ stroke: "var(--border)" }} />
+                          <YAxis type="number" domain={[0, 100]} unit="%" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} />
+                          <Tooltip formatter={(value) => [`${Number(value).toFixed(0)}%`, ""]} contentStyle={{ background: "var(--card)", borderColor: "var(--border)", borderRadius: 8, color: "var(--foreground)" }} />
+                          <Legend
+                            verticalAlign="top"
+                            align="right"
+                            wrapperStyle={{ paddingBottom: 14, fontSize: 12 }}
+                            formatter={(value) => <span className="font-semibold text-foreground">{value}</span>}
+                          />
+                          <Bar dataKey="candidate" name="Candidate Performance" fill="#0f766e" barSize={32} radius={[8, 8, 0, 0]} />
+                          <Bar dataKey="roleTarget" name="Expected Performance" fill="#d97706" barSize={32} radius={[8, 8, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <p className="py-12 text-center text-sm text-muted-foreground">Choose a role with available requirements or assessment data to compare.</p>
+                  )}
+                </Card>
+
+                {analyticsMatch?.skillBreakdown?.length ? (
+                  <Card className="p-5 border-border bg-card shadow-sm">
+                    <h2 className="mb-3 text-base font-bold text-foreground">Role skill evidence</h2>
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {analyticsMatch.skillBreakdown.map((skill) => (
+                        <div key={skill.skill} className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
+                          <span className="truncate text-sm font-medium text-foreground">{skill.skill}</span>
+                          <span className="shrink-0 text-xs font-semibold text-muted-foreground">{Math.round(skill.credit * 100)}% match</span>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                ) : null}
+              </>
+            ) : (
+              <Card className="p-10 text-center text-sm text-muted-foreground">No candidate profiles are available for analytics.</Card>
+            )}
+          </section>
+        )}
 
         {activeProfileTab && (
           <Card className="admin-profile-view">
