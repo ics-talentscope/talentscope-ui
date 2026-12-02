@@ -611,7 +611,8 @@
 
 .admin-dashboard-dedicated-view[data-workspace="logs"] .admin-launcher-surface,
 .admin-dashboard-dedicated-view[data-workspace="ingestion"] .admin-launcher-surface,
-.admin-dashboard-dedicated-view[data-workspace="percentage"] .admin-launcher-surface {
+.admin-dashboard-dedicated-view[data-workspace="percentage"] .admin-launcher-surface,
+.admin-dashboard-dedicated-view[data-workspace="candidate-analytics"] .admin-launcher-surface {
   display: none;
 }
 
