@@ -29,7 +29,7 @@ const PRODUCT_ASSESSMENT_HISTORY_TOPIC_ID = "resource-product-assessment-history
 function buildReviewItems(
   questions: TestQuestion[] | null | undefined,
   attempts: Array<{ question_id: string; selected_option_index?: number | null; is_correct?: boolean | null }> | null | undefined,
-  answersByIndex?: Record<number, number>
+  answersByIndex?: Record<number, number | number[]>
 ): ResultReviewItem[] {
   if (!questions?.length) return [];
   const byQuestionId = new Map((attempts ?? []).map((a) => [a.question_id, a]));
@@ -37,11 +37,12 @@ function buildReviewItems(
     .sort((a, b) => a.question_index - b.question_index)
     .flatMap((q, idx) => {
       const attempt = byQuestionId.get(q.id);
-      const selected =
+      const selectedValue =
         attempt?.selected_option_index ??
         answersByIndex?.[q.question_index] ??
         answersByIndex?.[idx] ??
         null;
+      const selected = Array.isArray(selectedValue) ? (selectedValue[0] ?? null) : selectedValue;
       if (selected == null) return [];
       const isCorrect =
         attempt?.is_correct ??
@@ -167,7 +168,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
   const [questions,   setQuestions]   = useState<TestQuestion[] | null>(null);
   const [currentIdx,  setCurrentIdx]  = useState(0);
   const [flags,       setFlags]       = useState<Set<number>>(new Set());
-  const [answers,     setAnswers]     = useState<Record<number, number>>({});
+  const [answers,     setAnswers]     = useState<Record<number, number | number[]>>({});
   const [timeLeft,    setTimeLeft]    = useState<number | null>(null);
   const [msg,         setMsg]         = useState<string | null>(null);
   const [submitted,   setSubmitted]   = useState<{ correct: number; total: number; accuracy_pct: number; ai_analysis?: string; topic_title: string } | null>(null);
@@ -291,7 +292,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
         setTimeLeft(finalTimeLeft);
         if (testData.status === "in_progress" && finalTimeLeft <= 0) setExpiredOnLoad(true);
 
-        const saved = testData.in_progress as Record<number, number> | null;
+        const saved = testData.in_progress as Record<number, number | number[]> | null;
         if (saved && typeof saved === "object") {
           setAnswers(saved);
           const lastIdx = Math.max(...Object.keys(saved).map(Number), 0) + 1;
@@ -377,7 +378,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
 
   const answersRef = useRef(answers);
   const handleSubmitRef = useRef<
-    (ans: Record<number, number>, opts?: { autoSubmitted?: boolean; timeExpired?: boolean }) => void
+    (ans: Record<number, number | number[]>, opts?: { autoSubmitted?: boolean; timeExpired?: boolean }) => void
   >(() => {});
 
   useEffect(() => {
@@ -648,7 +649,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
   const hasNext     = currentIdx < (questions?.length ?? 0) - 1;
 
   async function handleSubmit(
-    ans: Record<number, number>,
+    ans: Record<number, number | number[]>,
     opts?: { autoSubmitted?: boolean; timeExpired?: boolean }
   ) {
     if (submittingRef.current) return;
@@ -669,7 +670,8 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
     try {
       const responseList = answerEntries.map(([qIdx, selected]) => ({
         question_id: questions![parseInt(qIdx)].id,
-        selected_index: selected,
+        selected_index: Array.isArray(selected) ? selected[0] : selected,
+        selected_indices: Array.isArray(selected) ? selected : undefined,
         time_seconds: 0,
       }));
 
@@ -757,7 +759,17 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
   }
 
   function selectAnswer(qIdx: number, optionIdx: number) {
-    setAnswers((prev) => ({ ...prev, [qIdx]: optionIdx }));
+    const question = questions?.[qIdx] as any;
+    const isMultiple = Array.isArray(question?.correct_answers) && question.correct_answers.length > 1;
+    setAnswers((prev) => {
+      if (!isMultiple) return { ...prev, [qIdx]: optionIdx };
+      const existing = prev[qIdx];
+      const selected = Array.isArray(existing) ? existing : [];
+      const next = selected.includes(optionIdx)
+        ? selected.filter((index) => index !== optionIdx)
+        : [...selected, optionIdx];
+      return { ...prev, [qIdx]: next };
+    });
   }
 
   const answeredCount  = Object.keys(answers).length;
@@ -912,6 +924,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
 
   const isFlagged  = flags.has(currentIdx);
   const selected   = answers[currentIdx];
+  const selectedList = Array.isArray(selected) ? selected : (selected == null ? [] : [selected]);
 
   return (
     <div className={`max-w-3xl mx-auto px-4 py-6 space-y-6 ${phase === "running" ? "select-none" : ""} ${showProctorWarning || awaitingFullscreen ? "pointer-events-none" : ""}`}>
@@ -977,7 +990,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
         {/* option buttons */}
         <div className="space-y-3">
           {(currentQ as any).options.map((option: string, i: number) => {
-            const isSelected = selected === i;
+            const isSelected = selectedList.includes(i);
             return (
               <button
                 key={i}
