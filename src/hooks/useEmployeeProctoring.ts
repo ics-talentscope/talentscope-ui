@@ -28,8 +28,8 @@ export function useEmployeeProctoring(options: {
   testId: string;
   token: string;
   phase: ProctorPhase;
-  answersRef: React.MutableRefObject<Record<number, number>>;
-  onAutoSubmit: (answers: Record<number, number>) => void;
+  answersRef: React.MutableRefObject<Record<number, number | number[]>>;
+  onAutoSubmit: (answers: Record<number, number | number[]>) => void;
   requestFullscreen: () => Promise<boolean | void>;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   camStream: MediaStream | null;

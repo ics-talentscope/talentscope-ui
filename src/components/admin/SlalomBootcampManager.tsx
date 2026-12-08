@@ -268,6 +268,10 @@ function assessmentPayload(form: AssessmentForm) {
     randomizeOptions: form.randomizeOptions,
     randomize_options: form.randomizeOptions,
     status: form.status,
+    questionSource: "bank",
+    question_source: "bank",
+    questionBankProduct: form.bankKey.trim(),
+    question_bank_product: form.bankKey.trim(),
     startsAt,
     starts_at: startsAt,
     endsAt,
@@ -277,7 +281,7 @@ function assessmentPayload(form: AssessmentForm) {
   };
 }
 
-type Section = "assessments" | "cohorts" | "content" | "leaderboard";
+type Section = "assessments" | "cohorts" | "content" | "leaderboard" | "question-banks";
 
 /* --------------------------------- component -------------------------------- */
 
@@ -293,6 +297,7 @@ export function SlalomBootcampManager({
   const [cohorts, setCohorts] = useState<any[]>([]);
   const [content, setContent] = useState<any[]>([]);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
+  const [questionBanks, setQuestionBanks] = useState<any[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -342,6 +347,11 @@ export function SlalomBootcampManager({
     setContent(asArray(data, "content", "items", "results", "data", "sources"));
   }, [fetcher, readJson]);
 
+  const loadQuestionBanks = useCallback(async () => {
+    const data = await readJson(await fetcher(`${BASE}/question-banks`, { cache: "no-store" }));
+    setQuestionBanks(asArray(data, "products"));
+  }, [fetcher, readJson]);
+
   const fetchLeaderboard = useCallback(
     async (assessmentId: string, cohortId: string) => {
       const params = new URLSearchParams();
@@ -361,6 +371,7 @@ export function SlalomBootcampManager({
         loadAssessments(),
         loadCohorts(),
         loadContent(),
+        loadQuestionBanks(),
         fetchLeaderboard(boardFiltersRef.current.assessmentId, boardFiltersRef.current.cohortId),
       ]);
     } catch (err) {
@@ -368,7 +379,7 @@ export function SlalomBootcampManager({
     } finally {
       setInitialLoading(false);
     }
-  }, [loadAssessments, loadCohorts, loadContent, fetchLeaderboard, showError]);
+  }, [loadAssessments, loadCohorts, loadContent, loadQuestionBanks, fetchLeaderboard, showError]);
 
   useEffect(() => {
     void loadAll();
@@ -411,6 +422,24 @@ export function SlalomBootcampManager({
     setNotice("Bootcamp and employee portal data refreshed.");
   };
 
+  const deleteQuestionBank = async (product: string) => {
+    if (!window.confirm(`Delete the "${product}" question bank and all of its uploaded questions?`)) return;
+    await run(
+      "question-bank",
+      async () => {
+        const data = await readJson(await fetcher(
+          `${BASE}/question-banks/${encodeURIComponent(product)}`,
+          { method: "DELETE" },
+        ));
+        await loadQuestionBanks();
+        if (data.deletedQuestionCount) {
+          setNotice(`Deleted "${product}" (${data.deletedQuestionCount} questions).`);
+        }
+      },
+      `Deleted "${product}".`,
+    );
+  };
+
   /* --------------------------------- assessments ------------------------------ */
 
   const resetAssessmentForm = () => {
@@ -428,6 +457,23 @@ export function SlalomBootcampManager({
     const mixTotal = difficultyTotal(assessmentForm);
     if (!Number.isFinite(questionCount) || questionCount < 1) {
       setError("Question count must be at least 1.");
+      return;
+    }
+    if (!assessmentForm.bankKey) {
+      setError("Select a configured question bank for this assessment.");
+      return;
+    }
+    const selectedBank = questionBanks.find(
+      (bank) => String(bank.product || bank.name || "") === assessmentForm.bankKey,
+    );
+    if (!selectedBank) {
+      setError("The selected question bank is not available. Upload or refresh the question bank list.");
+      return;
+    }
+    if (number(selectedBank.bankQuestionCount) < questionCount) {
+      setError(
+        `The selected bank has ${number(selectedBank.bankQuestionCount)} questions, but the assessment requests ${questionCount}.`,
+      );
       return;
     }
     if (mixTotal > questionCount) {
@@ -542,6 +588,7 @@ export function SlalomBootcampManager({
   const sections: Array<{ key: Section; label: string; icon: React.ComponentType<{ className?: string }>; count: number }> = [
     { key: "cohorts", label: "Cohorts", icon: Users, count: cohorts.length },
     { key: "assessments", label: "Assessments", icon: ClipboardList, count: assessments.length },
+    { key: "question-banks", label: "Question Banks", icon: BookOpen, count: questionBanks.length },
     { key: "content", label: "Learning Content", icon: BookOpen, count: content.length },
     { key: "leaderboard", label: "Leaderboard", icon: RefreshCcw, count: leaderboard.length },
   ];
@@ -693,7 +740,22 @@ export function SlalomBootcampManager({
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Bank key / product">
-                    <input value={assessmentForm.bankKey} onChange={(e) => setAssessmentForm((p) => ({ ...p, bankKey: e.target.value }))} className={inputClass} placeholder="e.g. slalom-core" />
+                    <select
+                      required
+                      value={assessmentForm.bankKey}
+                      onChange={(e) => setAssessmentForm((p) => ({ ...p, bankKey: e.target.value }))}
+                      className={inputClass}
+                    >
+                      <option value="">Select a configured question bank</option>
+                      {questionBanks.map((bank) => {
+                        const product = String(bank.product || bank.name || "");
+                        return (
+                          <option key={product} value={product}>
+                            {product} ({number(bank.bankQuestionCount)} questions)
+                          </option>
+                        );
+                      })}
+                    </select>
                   </Field>
                   <Field label="Question count">
                     <input type="number" min="1" value={assessmentForm.questionCount} onChange={(e) => setAssessmentForm((p) => ({ ...p, questionCount: e.target.value }))} className={inputClass} />
@@ -767,6 +829,54 @@ export function SlalomBootcampManager({
               onOpenAssessments={() => setSection("assessments")}
               onOpenLeaderboard={(cohortId) => { setSection("leaderboard"); changeBoardCohort(cohortId); }}
             />
+          )}
+
+          {/* ---------------------------- Question Banks ---------------------------- */}
+          {section === "question-banks" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-bold text-foreground">Question banks ({questionBanks.length})</h3>
+                {onOpenEmployeePortalManager && (
+                  <Button type="button" variant="outline" size="sm" onClick={onOpenEmployeePortalManager} className="h-8 gap-1.5 text-[10px] font-bold">
+                    <UserPlus className="w-3 h-3" /> Upload question bank
+                  </Button>
+                )}
+              </div>
+              {questionBanks.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
+                  No Slalom question banks uploaded yet.
+                </p>
+              ) : (
+                <div className="grid gap-2 md:grid-cols-2">
+                  {questionBanks.map((bank, index) => {
+                    const product = String(bank.product || bank.name || "");
+                    return (
+                      <div key={product || `bank-${index}`} className={cardClass}>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-foreground">{product || "Untitled bank"}</div>
+                            <div className="mt-1 text-[11px] font-semibold text-muted-foreground">
+                              {number(bank.bankQuestionCount)} questions in bank · {number(bank.questionCount)} assigned per employee
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy !== ""}
+                            onClick={() => void deleteQuestionBank(product)}
+                            className="h-7 gap-1 border-red-200 text-[10px] font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                          >
+                            {busy === "question-bank" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                            Delete
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
 
           {/* ------------------------------- Content -------------------------------- */}
