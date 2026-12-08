@@ -10,8 +10,6 @@ export type ResultReviewItem = {
   question_text: string;
   options: string[];
   selected_option_index: number | null;
-  correct_option_index: number | null;
-  explanation?: string;
   is_correct: boolean | null;
 };
 
@@ -110,14 +108,14 @@ function ResultsView(props: {
             <p className="text-sm text-muted-foreground mt-1">
               {answersMissing
                 ? "The question paper and score are kept. Individual selected answers were not available for this archived attempt."
-                : "Your answers, the correct option, and explanations for this attempt."}
+                : "Your selected answers are marked green when correct and red when incorrect."}
             </p>
           </div>
           {reviewItems.map((item) => {
             const mark =
               item.is_correct === true ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              ) : item.is_correct === false || item.selected_option_index != null ? (
+              ) : item.is_correct === false ? (
                 <XCircle className="w-4 h-4 text-red-500 shrink-0" />
               ) : null;
             return (
@@ -133,18 +131,22 @@ function ResultsView(props: {
                 </div>
                 <ul className="space-y-1.5 pl-6">
                   {item.options.map((option, idx) => {
-                    const isCorrect = item.correct_option_index === idx;
                     const isSelected = item.selected_option_index === idx;
-                    const cls = isCorrect
+                    const cls = isSelected && item.is_correct === true
                       ? "text-emerald-700 dark:text-emerald-300 font-medium"
-                      : isSelected
-                        ? "text-red-600 dark:text-red-400"
+                      : isSelected && item.is_correct === false
+                        ? "text-red-600 dark:text-red-400 font-medium"
                         : "text-muted-foreground";
                     return (
                       <li key={idx} className={`text-sm ${cls}`}>
                         {optionLabel(idx)}) {option}
-                        {isSelected ? " · your answer" : ""}
-                        {isCorrect ? " · correct" : ""}
+                        {isSelected
+                          ? item.is_correct === true
+                            ? " · your answer (correct)"
+                            : item.is_correct === false
+                              ? " · your answer (incorrect)"
+                              : " · your answer"
+                          : ""}
                       </li>
                     );
                   })}
@@ -152,9 +154,6 @@ function ResultsView(props: {
                 {item.selected_option_index == null && (
                   <p className="text-xs text-muted-foreground pl-6">Not answered / selection not stored</p>
                 )}
-                {item.explanation ? (
-                  <p className="text-xs text-muted-foreground pl-6 leading-relaxed">{item.explanation}</p>
-                ) : null}
               </div>
             );
           })}

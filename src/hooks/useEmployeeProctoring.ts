@@ -144,8 +144,7 @@ export function useEmployeeProctoring(options: {
 
       const nowMs = Date.now();
       const lastForType = lastTriggerRef.current[violationType] ?? 0;
-      // Face Missing: long cooldown so brief detector flicker cannot burn all 3 strikes quickly.
-      // Other face/gaze anomalies: modest cooldown to reduce noise.
+      // Face Missing uses a longer cooldown to avoid repeated strikes from detector flicker.
       const cooldown = /face missing|face not/i.test(violationType)
         ? EMPLOYEE_PROCTOR_FACE_MISSING_COOLDOWN_MS
         : /face|looking|multiple/i.test(violationType)
@@ -157,22 +156,16 @@ export function useEmployeeProctoring(options: {
 
       void (async () => {
         const serverState = await persistProctorViolation(violationType, detail);
-        const isFaceMissing = /face missing|face not/i.test(violationType);
-        // Face Missing must not burn strikes / auto-submit (detector false negatives).
-        const nextCount = isFaceMissing
-          ? (serverState?.warningCount ?? warningCount)
-          : (serverState?.warningCount ?? Math.min(warningCount + 1, EMPLOYEE_PROCTOR_MAX_VIOLATIONS));
-        if (!isFaceMissing) {
-          setWarningCount(nextCount);
-        }
+        const nextCount = Math.max(
+          serverState?.warningCount ?? 0,
+          Math.min(warningCount + 1, EMPLOYEE_PROCTOR_MAX_VIOLATIONS)
+        );
+        setWarningCount(nextCount);
 
-        const msgText = isFaceMissing
-          ? "Camera tip: keep your face centered and well-lit. This does not auto-submit your test."
-          : violationMessage(violationType, nextCount);
+        const msgText = violationMessage(violationType, nextCount);
         setShowProctorWarning(msgText);
 
         if (
-          !isFaceMissing &&
           (serverState?.autoSubmitted === true ||
             nextCount >= EMPLOYEE_PROCTOR_MAX_VIOLATIONS) &&
           !autoSubmitTriggeredRef.current
@@ -336,28 +329,6 @@ export function useEmployeeProctoring(options: {
   useEffect(() => {
     if (phase !== "running") return;
 
-    void (async () => {
-      if (!isFullscreenActive()) {
-        await requestFullscreen();
-      }
-      if (isFullscreenActive()) {
-        everHadFullscreenRef.current = true;
-      }
-    })();
-
-    const retryDelays = [400, 900];
-    const retryTimers = retryDelays.map((delay) =>
-      setTimeout(() => {
-        if (!isFullscreenActive()) {
-          void requestFullscreen().then((ok) => {
-            if (ok || isFullscreenActive()) {
-              everHadFullscreenRef.current = true;
-            }
-          });
-        }
-      }, delay)
-    );
-
     if (isFullscreenActive()) {
       everHadFullscreenRef.current = true;
     }
@@ -369,17 +340,15 @@ export function useEmployeeProctoring(options: {
       }
       if (everHadFullscreenRef.current) {
         triggerProctorWarning("Fullscreen Mode Exited");
-        void requestFullscreen();
       }
       if (!document.hasFocus() && document.visibilityState === "visible") {
         triggerProctorWarning("Window Lost Focus");
       }
     }, 3000);
     return () => {
-      retryTimers.forEach(clearTimeout);
       clearInterval(id);
     };
-  }, [phase, triggerProctorWarning, requestFullscreen]);
+  }, [phase, triggerProctorWarning]);
 
   // ── Camera + recorder integrity ───────────────────────────────
   useEffect(() => {

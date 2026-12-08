@@ -186,15 +186,6 @@ export function recordProctorViolation(
     detail: opts?.detail ? opts.detail.slice(0, 240) : undefined,
   };
 
-  // Face Missing is advisory only — models false-negative while video still shows face.
-  if (isFaceMissing && !opts?.forceAutoSubmit) {
-    return {
-      ...existing,
-      lastViolationAt: now,
-      violations: [...existing.violations, entry],
-    };
-  }
-
   const nextCount = Math.min(
     EMPLOYEE_PROCTOR_MAX_VIOLATIONS,
     (existing.warningCount || 0) + 1

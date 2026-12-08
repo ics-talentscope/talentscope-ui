@@ -43,17 +43,12 @@ function buildReviewItems(
         answersByIndex?.[idx] ??
         null;
       if (selected == null) return [];
-      const isCorrect =
-        attempt?.is_correct ??
-        (q.correct_option_index == null ? null : selected === q.correct_option_index);
       return [{
         question_index: q.question_index ?? idx,
         question_text: q.question_text,
         options: q.options ?? [],
         selected_option_index: selected,
-        correct_option_index: q.correct_option_index ?? null,
-        explanation: q.explanation,
-        is_correct: isCorrect,
+        is_correct: attempt?.is_correct ?? null,
       }];
     });
 }
@@ -216,8 +211,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
         await (docEl as any).msRequestFullscreen();
       }
       return isFullscreenActive();
-    } catch (err) {
-      console.warn("Fullscreen request rejected or failed:", err);
+    } catch {
       return false;
     }
   }, []);
@@ -535,6 +529,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
 
   const handleStartTest = async () => {
     if (isStartingTest) return;
+    const fullscreenRequest = requestFullscreen();
     setIsStartingTest(true);
     submittingRef.current = false;
     setCameraError(null);
@@ -557,12 +552,18 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
               : "A working camera is required for this assessment. Check your camera and browser permissions, then try again."
       );
       setIsStartingTest(false);
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
       return;
     }
     if (stream.getVideoTracks().every((t) => t.readyState !== "live")) {
       stream.getTracks().forEach((t) => t.stop());
       setCameraError("Your camera is not producing video. Check that it is on and not covered, then press Start again.");
       setIsStartingTest(false);
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
       return;
     }
     try {
@@ -587,13 +588,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
       console.warn("Recording setup failed; continuing without video recording:", err);
     }
 
-    // Brief pause lets the browser close the camera permission banner before fullscreen.
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    let enteredFullscreen = await requestFullscreen();
-    if (!enteredFullscreen) {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      enteredFullscreen = await requestFullscreen();
-    }
+    await fullscreenRequest;
 
     // If starting fresh (pending), update status and started_at in backend
     const limit = test?.time_limit_seconds ?? DEFAULT_TIME_LIMIT_SECONDS;
