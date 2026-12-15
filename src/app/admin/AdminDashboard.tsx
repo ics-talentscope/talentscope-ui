@@ -1724,7 +1724,6 @@ export default function AdminDashboard() {
       "slalom-bootcamp",
       "system-logs",
       "candidate-analytics",
-      "candidate-analytics",
     ] as const
   ).some(tabAllowed);
 
@@ -1746,7 +1745,6 @@ export default function AdminDashboard() {
         "logs",
         "slalom-bootcamp",
         "system-logs",
-        "candidate-analytics",
         "candidate-analytics",
       ] as const
     ).find(tabAllowed);
@@ -6016,7 +6014,7 @@ export default function AdminDashboard() {
       icon: faClipboardList,
       allowed: canManageBootcamp,
     },
-    {
+  {
       id: "outbox" as const,
       label: "Email Outbox",
       icon: faEnvelope,
