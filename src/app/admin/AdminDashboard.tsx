@@ -9317,19 +9317,19 @@ export default function AdminDashboard() {
                   {analyticsComparison.length ? (
                     <div className="h-[320px] w-full">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={analyticsComparison} margin={{ top: 12, right: 20, bottom: 8, left: 8 }} barCategoryGap="28%" barGap={5}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                          <XAxis dataKey="dimension" tick={{ fill: "var(--foreground)", fontSize: 12 }} tickLine={false} axisLine={{ stroke: "var(--border)" }} />
-                          <YAxis type="number" domain={[0, 100]} unit="%" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} />
-                          <Tooltip formatter={(value) => [`${Number(value).toFixed(0)}%`, ""]} contentStyle={{ background: "var(--card)", borderColor: "var(--border)", borderRadius: 8, color: "var(--foreground)" }} />
-                          <Legend
-                            verticalAlign="top"
-                            align="right"
-                            wrapperStyle={{ paddingBottom: 14, fontSize: 12 }}
-                            formatter={(value) => <span className="font-semibold text-foreground">{value}</span>}
-                          />
-                          <Bar dataKey="candidate" name="Candidate Performance" fill="#0f766e" barSize={32} radius={[8, 8, 0, 0]} />
-                          <Bar dataKey="roleTarget" name="Expected Performance" fill="#d97706" barSize={32} radius={[8, 8, 0, 0]} />
+                        <BarChart
+                          data={analyticsComparison}
+                          margin={{ top: 12, right: 20, bottom: 8, left: 8 }}
+                          barCategoryGap="28%"
+                          barGap={5}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="dimension" />
+                          <YAxis domain={[0, 100]} />
+                          <Bar dataKey="candidate" name="Candidate" fill="#6366f1" />
+                          <Bar dataKey="roleTarget" name="Role Target" fill="#f59e42" />
+                          <Legend />
+                          <Tooltip />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
