@@ -6156,8 +6156,8 @@ export default function AdminDashboard() {
             <Link href="/">
               <Button variant="outline" size="sm" className="gap-1.5 md:gap-2 text-xs">
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Candidate Portal</span>
-                <span className="inline sm:hidden">Portal</span>
+                <span className="hidden sm:inline">Log Out</span>
+                <span className="inline sm:hidden">Log Out</span>
               </Button>
             </Link>
           </div>
