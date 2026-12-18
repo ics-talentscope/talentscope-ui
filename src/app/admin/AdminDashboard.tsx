@@ -2,26 +2,52 @@
 
 import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CenteredPageLoading, PageLoadingSkeleton, ScreeningTableSkeleton, Skeleton } from "@/components/ui/skeleton";
-import { 
-  Loader2, 
-  ArrowLeft, 
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faClipboardList,
+  faUsers,
+  faUserCheck,
+  faUserXmark,
+  faGraduationCap,
+  faEnvelope,
+  faGear,
+  faPercent,
+  faRotateLeft,
+  faSliders,
+  faChartLine,
+  faHandshake,
+  faCircleUser,
+  faLink,
+  faIdBadge,
+  faBriefcase,
+  faBuilding,
+  faAward,
+  faUserTie,
+  faLocationDot,
+  faAddressCard,
+  faSitemap,
+} from "@fortawesome/free-solid-svg-icons";
+import {
+  Loader2,
+  ArrowLeft,
   ArrowRight,
-  FileText, 
-  ClipboardList, 
-  Eye, 
+  FileText,
+  ClipboardList,
+  Eye,
   Download,
   Play,
-  Sparkles, 
-  Upload, 
-  Trash2, 
-  CheckCircle2, 
-  XCircle, 
-  RefreshCcw, 
-  AlertCircle, 
+  Sparkles,
+  Upload,
+  Trash2,
+  CheckCircle2,
+  XCircle,
+  RefreshCcw,
+  AlertCircle,
   HelpCircle,
   Video,
   Mail,
@@ -39,7 +65,20 @@ import {
   Check,
   Percent,
   Search,
+  UserCheck,
+  UserX,
+  GraduationCap,
 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import dynamic from "next/dynamic";
 import { formatPortalTimestamp } from "@/lib/portal-format";
 const SystemMonitor = dynamic(() => import("@/components/admin/monitor/SystemMonitor"), { ssr: false });
@@ -1219,6 +1258,10 @@ function pickDefaultJd(jdsList: any[]): any | undefined {
 }
 
 export default function AdminDashboard() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedWorkspace = searchParams.get("workspace");
+  const isDedicatedWorkspace = requestedWorkspace !== null;
   const [resumes, setResumes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -1363,7 +1406,33 @@ export default function AdminDashboard() {
   } | null>(null);
 
   // Tab state
-  const [activeTab, setActiveTab] = useState<"employee" | "suitable" | "unsuitable" | "outbox" | "requirements" | "logs" | "employee-portal" | "slalom-bootcamp">("requirements");
+  const [activeTab, setActiveTab] = useState<
+    | "employee"
+    | "suitable"
+    | "unsuitable"
+    | "outbox"
+    | "requirements"
+    | "logs"
+    | "system-logs"
+    | "candidate-analytics"
+    | "employee-portal"
+    | "ingestion"
+    | "percentage"
+    | "reset-candidate"
+    | "portal-config"
+    | "profile-name"
+    | "profile-employee-id"
+    | "profile-role"
+    | "profile-designation"
+    | "profile-experience"
+    | "profile-department"
+    | "profile-manager"
+    | "profile-location"
+    | "profile-contact"
+    | "profile-org-chart"
+    | "slalom-bootcamp"
+    | null
+  >(null);
   const [allTestResults, setAllTestResults] = useState<any[]>([]);
   const [resourcePortalEmployees, setResourcePortalEmployees] = useState<any[]>([]);
   const [resettingTestId, setResettingTestId] = useState<string | null>(null);
@@ -1452,6 +1521,10 @@ export default function AdminDashboard() {
   const [candidateSearch, setCandidateSearch] = useState("");
   const [candidateSearchDraft, setCandidateSearchDraft] = useState("");
   const [candidatePage, setCandidatePage] = useState(1);
+  const [candidateAnalyticsSearch, setCandidateAnalyticsSearch] = useState("");
+  const [candidateAnalyticsResultsOpen, setCandidateAnalyticsResultsOpen] = useState(true);
+  const [candidateAnalyticsCandidateId, setCandidateAnalyticsCandidateId] = useState("");
+  const [candidateAnalyticsJdId, setCandidateAnalyticsJdId] = useState("");
   const [outboxSearch, setOutboxSearch] = useState("");
   const [outboxSearchDraft, setOutboxSearchDraft] = useState("");
   const [outboxPage, setOutboxPage] = useState(1);
@@ -1587,7 +1660,7 @@ export default function AdminDashboard() {
   }, [authenticated, adminEmail]);
 
   const tabAllowed = useCallback(
-    (tab: typeof activeTab) => {
+    (tab: NonNullable<typeof activeTab>) => {
       switch (tab) {
         case "requirements": return adminPermissions.requirements;
         case "employee": return adminPermissions.corpPool;
@@ -1596,16 +1669,85 @@ export default function AdminDashboard() {
         case "employee-portal": return adminPermissions.employeePortal;
         case "slalom-bootcamp": return canManageBootcamp;
         case "outbox": return adminPermissions.emailOutbox;
-        default: return true;
+        case "ingestion":
+        case "percentage":
+        case "reset-candidate": return adminPermissions.adminControls;
+        case "portal-config": return canManagePortalConfig;
+        case "logs": return adminPermissions.systemLogs && portalSettings.showSystemLogsViewer;
+        case "system-logs": return adminPermissions.systemLogs;
+        case "candidate-analytics": return adminPermissions.candidates;
+        case "profile-name":
+        case "profile-employee-id":
+        case "profile-role":
+        case "profile-designation":
+        case "profile-experience":
+        case "profile-department":
+        case "profile-manager":
+        case "profile-location":
+        case "profile-contact":
+        case "profile-org-chart": return true;
       }
     },
-    [adminPermissions, canManageBootcamp]
+    [adminPermissions, canManageBootcamp, canManagePortalConfig, portalSettings.showSystemLogsViewer]
   );
-  const anyTabAllowed = (["requirements", "employee", "suitable", "employee-portal", "slalom-bootcamp", "outbox"] as const).some(tabAllowed);
 
   useEffect(() => {
+    if (!requestedWorkspace) {
+      setActiveTab(null);
+      return;
+    }
+    setActiveTab(requestedWorkspace as NonNullable<typeof activeTab>);
+  }, [requestedWorkspace]);
+
+  useEffect(() => {
+    if (
+      requestedWorkspace &&
+      !tabAllowed(requestedWorkspace as NonNullable<typeof activeTab>)
+    ) {
+      router.replace("/admin");
+    }
+  }, [requestedWorkspace, router, tabAllowed]);
+
+  const anyTabAllowed = (
+    [
+      "requirements",
+      "employee",
+      "suitable",
+      "unsuitable",
+      "employee-portal",
+      "outbox",
+      "ingestion",
+      "percentage",
+      "reset-candidate",
+      "portal-config",
+      "logs",
+      "slalom-bootcamp",
+      "system-logs",
+      "candidate-analytics",
+    ] as const
+  ).some(tabAllowed);
+
+  useEffect(() => {
+    if (activeTab === null) return;
     if (tabAllowed(activeTab)) return;
-    const first = (["requirements", "employee", "suitable", "employee-portal", "slalom-bootcamp", "outbox"] as const).find(tabAllowed);
+    const first = (
+      [
+        "requirements",
+        "employee",
+        "suitable",
+        "unsuitable",
+        "employee-portal",
+        "outbox",
+        "ingestion",
+        "percentage",
+        "reset-candidate",
+        "portal-config",
+        "logs",
+        "slalom-bootcamp",
+        "system-logs",
+        "candidate-analytics",
+      ] as const
+    ).find(tabAllowed);
     if (first) setActiveTab(first);
   }, [tabAllowed, activeTab]);
 
@@ -5285,6 +5427,18 @@ export default function AdminDashboard() {
     }));
   }, [requirementPageRows]);
 
+  const requirementRowStripeById = useMemo(() => {
+    const stripes = new Map<string, "odd" | "even">();
+    let rowIndex = 0;
+    for (const group of requirementUploadGroups) {
+      for (const row of group.rows) {
+        stripes.set(row.jd.id, rowIndex % 2 === 0 ? "odd" : "even");
+        rowIndex += 1;
+      }
+    }
+    return stripes;
+  }, [requirementUploadGroups]);
+
   const handleToggleJdSelect = (id: string) => {
     setSelectedJdIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -5411,6 +5565,68 @@ export default function AdminDashboard() {
     () => getPageItems(candidatesToRender, candidatePage, adminListPageSize),
     [candidatesToRender, candidatePage, adminListPageSize]
   );
+
+  const analyticsCandidates = scoredResumes.filter((candidate) => {
+    const query = candidateAnalyticsSearch.trim().toLowerCase();
+    if (!query) return true;
+    return [
+      candidate.parsed?.personal?.fullName,
+      candidate.parsed?.personal?.email,
+      candidate.filename,
+      ...(candidate.parsed?.skills?.technical || []),
+    ].some((value) => String(value || "").toLowerCase().includes(query));
+  });
+  const analyticsCandidate =
+    analyticsCandidates.find((candidate) => String(candidate.id) === candidateAnalyticsCandidateId) ||
+    analyticsCandidates[0] ||
+    null;
+  const analyticsJd =
+    jds.find((jd) => jd.id === candidateAnalyticsJdId) ||
+    jds.find((jd) => jd.id === selectedJdId) ||
+    jds[0] ||
+    null;
+  const analyticsMatch = analyticsCandidate && analyticsJd?.jdText
+    ? calculateSkillMatch(candidateMatchText(analyticsCandidate), analyticsJd.jdText)
+    : null;
+  const analyticsExperienceYears = analyticsCandidate
+    ? (analyticsCandidate.parsed?.experience || []).reduce((total: number, entry: any) => {
+        const start = new Date(String(entry.startDate || ""));
+        const end = entry.current || !entry.endDate ? new Date() : new Date(String(entry.endDate));
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return total;
+        return total + (end.getTime() - start.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
+      }, 0)
+    : 0;
+  const analyticsExpectedYears = String(analyticsJd?.jdText || "").match(
+    /(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)(?:\s+of)?/i
+  )?.[1];
+  const analyticsCertifications = analyticsCandidate?.parsed?.certifications || [];
+  const analyticsProjects = analyticsCandidate?.parsed?.projects || [];
+  const analyticsAssessmentValue =
+    analyticsCandidate?.analysis?.overallScore ?? analyticsCandidate?.report?.jdMatchScore;
+  const analyticsAssessment =
+    analyticsAssessmentValue === null || analyticsAssessmentValue === undefined || analyticsAssessmentValue === ""
+      ? Number.NaN
+      : Number(analyticsAssessmentValue);
+  const analyticsHasAssessment = Number.isFinite(analyticsAssessment);
+  const analyticsRequiresCertification = /certification|certified|license|licensure/i.test(
+    String(analyticsJd?.jdText || "")
+  );
+  const analyticsRequiresProjects = /\bprojects?\b/i.test(String(analyticsJd?.jdText || ""));
+  const analyticsComparison = [
+    ...(analyticsMatch ? [{ dimension: "Skills match", candidate: analyticsMatch.score, roleTarget: 100 }] : []),
+    ...(analyticsExpectedYears
+      ? [{ dimension: "Experience", candidate: Math.min(100, (analyticsExperienceYears / Number(analyticsExpectedYears)) * 100), roleTarget: 100 }]
+      : []),
+    ...(analyticsRequiresCertification
+      ? [{ dimension: "Certifications", candidate: analyticsCertifications.length ? 100 : 0, roleTarget: 100 }]
+      : []),
+    ...(analyticsRequiresProjects
+      ? [{ dimension: "Projects", candidate: analyticsProjects.length ? 100 : 0, roleTarget: 100 }]
+      : []),
+    ...(analyticsHasAssessment
+      ? [{ dimension: "Assessment", candidate: Math.max(0, Math.min(100, analyticsAssessment)), roleTarget: 70 }]
+      : []),
+  ];
 
   const compiledSelectedJd = useMemo(() => {
     const jdText = jdSavedText.trim();
@@ -5604,6 +5820,18 @@ export default function AdminDashboard() {
     return restGroups;
   }, [corpPoolPageEmployees, selectedPool, selectedPoolIdSet]);
 
+  const corpPoolRowStripeById = useMemo(() => {
+    const stripes = new Map<string, "odd" | "even">();
+    let rowIndex = 0;
+    for (const group of corpPoolEmployeeGroups) {
+      for (const employee of group.employees) {
+        stripes.set(employee.employee_id, rowIndex % 2 === 0 ? "odd" : "even");
+        rowIndex += 1;
+      }
+    }
+    return stripes;
+  }, [corpPoolEmployeeGroups]);
+
   const shortlistedCount = scoredEmployees.filter((emp) => emp.shortlisted).length;
   const selectedUnshortlistedIds = selectedEmployeeIds.filter((id) =>
     scoredEmployees.some((emp) => emp.employee_id === id && !emp.shortlisted)
@@ -5742,6 +5970,101 @@ export default function AdminDashboard() {
     ? scoredEmployees.reduce((best, current) => (current.score || 0) > (best.score || 0) ? current : best, scoredEmployees[0])
     : null;
 
+  const dashboardTabs = [
+    {
+      id: "requirements" as const,
+      label: "Requirements (BR / JD)",
+      icon: faClipboardList,
+      count: isDashboardBootstrapping || isJdLoading ? "…" : filteredJds.length,
+      allowed: adminPermissions.requirements,
+    },
+    {
+      id: "employee" as const,
+      label: "Corp Pool",
+      icon: faUsers,
+      count: isDashboardBootstrapping && employees.length === 0 ? "…" : employees.length,
+      allowed: adminPermissions.corpPool,
+    },
+    {
+      id: "suitable" as const,
+      label: "Suitable Candidates",
+      icon: faUserCheck,
+      count: isDashboardBootstrapping || loading ? "…" : suitableCandidates.length,
+      allowed: adminPermissions.candidates,
+    },
+    {
+      id: "unsuitable" as const,
+      label: "Non-Suitable Candidates",
+      icon: faUserXmark,
+      count: isDashboardBootstrapping || loading ? "…" : unsuitableCandidates.length,
+      allowed: adminPermissions.candidates,
+    },
+    {
+      id: "employee-portal" as const,
+      label: "Employee Portal",
+      icon: faGraduationCap,
+      count: isDashboardBootstrapping && resourcePortalEmployees.length === 0
+        ? "…"
+        : resourcePortalEmployees.length || Array.from(new Set(allTestResults.map((t) => t.employeeId))).length,
+      allowed: adminPermissions.employeePortal,
+    },
+    {
+      id: "slalom-bootcamp" as const,
+      label: "Bootcamp Management",
+      icon: faClipboardList,
+      allowed: canManageBootcamp,
+    },
+  {
+      id: "outbox" as const,
+      label: "Email Outbox",
+      icon: faEnvelope,
+      count: isDashboardBootstrapping || isEmailsLoading ? "…" : emails.length,
+      allowed: adminPermissions.emailOutbox,
+    },
+    { id: "ingestion" as const, label: "Ingestion Pipeline", icon: faGear, allowed: adminPermissions.adminControls },
+    { id: "percentage" as const, label: "Percentage Matching", icon: faPercent, allowed: adminPermissions.adminControls },
+    { id: "logs" as const, label: "System Logs", icon: faChartLine, allowed: adminPermissions.systemLogs && portalSettings.showSystemLogsViewer },
+  ].filter((tab) => tab.allowed);
+
+  const popularAdminLinks = [
+    ...(adminPermissions.systemLogs
+      ? [{ id: "system-logs" as const, label: "System Logs" }]
+      : []),
+    ...(canManagePortalConfig
+      ? [{ id: "portal-config" as const, label: "Portal Config", icon: faGear }]
+      : []),
+    ...(adminPermissions.candidates
+      ? [{ id: "candidate-analytics" as const, label: "Candidate Analytics", icon: faUserCheck }]
+      : []),
+  ];
+
+  const adminProfileTabs = [
+    { id: "profile-name" as const, label: "Admin Name", value: "Not provided", icon: faCircleUser },
+    { id: "profile-employee-id" as const, label: "Employee ID", value: "Not provided", icon: faIdBadge },
+    { id: "profile-role" as const, label: "Role", value: isSuperAdmin ? "Super Admin" : "Admin", icon: faUserTie },
+    { id: "profile-designation" as const, label: "Designation", value: "Not provided", icon: faBriefcase },
+    { id: "profile-experience" as const, label: "Years of Experience", value: "Not provided", icon: faAward },
+    { id: "profile-department" as const, label: "Department", value: "Not provided", icon: faBuilding },
+    { id: "profile-manager" as const, label: "Reporting Manager", value: "Not provided", icon: faUserTie },
+    { id: "profile-location" as const, label: "Location", value: "Not provided", icon: faLocationDot },
+    { id: "profile-contact" as const, label: "Contact Information", value: adminEmail || "Not provided", icon: faAddressCard },
+    { id: "profile-org-chart" as const, label: "Org Chart", value: "Organization reporting view", icon: faSitemap },
+  ];
+
+  const isMainDataTab =
+    activeTab === "requirements" ||
+    activeTab === "employee" ||
+    activeTab === "suitable" ||
+    activeTab === "unsuitable" ||
+    activeTab === "employee-portal" ||
+    activeTab === "slalom-bootcamp" ||
+    activeTab === "outbox";
+
+  const activeProfileTab = adminProfileTabs.find((item) => item.id === activeTab);
+  const activeDashboardTab = dashboardTabs.find((item) => item.id === activeTab);
+  const activePopularLink = popularAdminLinks.find((item) => item.id === activeTab);
+  const activeViewTitle = activeProfileTab?.label || activeDashboardTab?.label || activePopularLink?.label || "Admin Controls";
+
   const emailsToRender = emails.filter((email) => {
     if (!outboxSearch) return true;
     const term = outboxSearch.toLowerCase();
@@ -5774,31 +6097,32 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen app-canvas font-sans text-foreground transition-colors duration-300">
-      <nav className="app-nav py-3.5 px-6">
+      <div
+        className={`admin-dashboard-shell min-h-screen font-sans text-foreground transition-colors duration-300${isDedicatedWorkspace ? " admin-dashboard-dedicated-view" : ""}`}
+        data-workspace={isDedicatedWorkspace ? requestedWorkspace : undefined}
+      >
+      <nav className="admin-dashboard-nav app-nav px-5">
         <div className="max-w-full mx-auto relative flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="app-brand-mark">
-              <ClipboardList className="w-[18px] h-[18px]" />
+            <div className="admin-dashboard-brand-mark">
+              <ClipboardList className="w-5 h-5" />
             </div>
             <div className="leading-tight">
-              <p className="text-sm md:text-base font-bold tracking-tight text-foreground">
+              <p className="text-sm md:text-base font-bold tracking-tight text-foreground admin-dashboard-brand-name">
                 TalentScope
               </p>
-              <p className="text-[11px] text-muted-foreground font-medium hidden sm:block">
-                Requirements · Corp Pool · Portal
+              <p className="text-[11px] text-muted-foreground font-medium hidden sm:block admin-dashboard-brand-subtitle">
+                Talent screening & assessment
               </p>
             </div>
           </div>
-          {adminEmail && (
-            <div className="order-3 w-full sm:order-none sm:w-auto sm:absolute sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 text-center pointer-events-none px-2">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">Signed in</p>
-              <p className="text-sm font-bold text-foreground truncate max-w-[min(100%,22rem)]" title={adminEmail}>
-                {adminEmail}
-              </p>
-            </div>
-          )}
-          <div className="flex items-center gap-2 md:gap-3 flex-wrap ml-auto">
+          <div className="admin-dashboard-actions flex items-center gap-2 md:gap-3 flex-wrap ml-auto">
+            {adminEmail && (
+              <div className="admin-dashboard-user min-w-0">
+                <FontAwesomeIcon icon={faCircleUser} aria-hidden="true" />
+                <span className="truncate" title={adminEmail}>{adminEmail}</span>
+              </div>
+            )}
             {canChangePassword && (
               <Button
                 variant="outline"
@@ -5826,7 +6150,9 @@ export default function AdminDashboard() {
               Monitor
             </Button>
             )}
-            <ThemeToggle />
+            <div className="admin-theme-toggle">
+              <ThemeToggle />
+            </div>
             <Link href="/">
               <Button variant="outline" size="sm" className="gap-1.5 md:gap-2 text-xs">
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -5852,17 +6178,93 @@ export default function AdminDashboard() {
         />
       )}
 
-      <main className="max-w-full mx-auto px-6 py-8 space-y-8">
-        
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="app-section-title flex items-center gap-2.5 mb-1.5">
-              <ClipboardList className="w-6 h-6 text-primary" /> Screening Dashboard
+      <main className="admin-dashboard-layout">
+        <aside className="admin-dashboard-sidebar">
+          <div className="admin-sidebar-role">
+            <FontAwesomeIcon icon={faHandshake} aria-hidden="true" />
+            <span>HR Partner</span>
+          </div>
+          <section className="admin-sidebar-links admin-sidebar-operations" aria-label="Talent Operations Hub">
+            <h2>
+              <FontAwesomeIcon icon={faLink} aria-hidden="true" />
+              Talent Operations Hub
+            </h2>
+            <div className="admin-sidebar-link-list admin-sidebar-admin-links">
+              {popularAdminLinks.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={activeTab === id ? "page" : undefined}
+                  onClick={() => {
+                    setActiveTab(id);
+                    router.push(`/admin?workspace=${encodeURIComponent(id)}`, { scroll: false });
+                  }}
+                  className={activeTab === id ? "is-active" : ""}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+          <details className="admin-sidebar-support">
+            <summary>
+              <span>Help &amp; Support</span>
+              <ChevronDown aria-hidden="true" />
+            </summary>
+            <div className="admin-sidebar-support-links">
+              <a href="mailto:TalentScope-Support@infinite.com">
+                TalentScope-Support@infinite.com
+              </a>
+              <div>TalentCare: talentcare@infinite.com | +91 98765 43210</div>
+            </div>
+          </details>
+          <div className="admin-sidebar-profile">
+            <FontAwesomeIcon icon={faCircleUser} aria-hidden="true" />
+            <div className="min-w-0">
+              <span className="admin-sidebar-eyebrow">Signed in</span>
+              <span className="admin-sidebar-email" title={adminEmail || "Admin"}>
+                {adminEmail || "Admin"}
+              </span>
+            </div>
+          </div>
+        </aside>
+
+        <section className="admin-dashboard-content">
+        <div className="admin-view-heading admin-dashboard-heading">
+          <div className="min-w-0">
+            <p className="admin-view-eyebrow">TalentScope / Administration</p>
+            <h1 className="admin-view-title">
+              {activeTab === null ? "Screening Dashboard" : activeViewTitle}
             </h1>
-            <p className="app-section-sub max-w-2xl">
-              Upload job descriptions, screen candidate CVs in bulk, override suitability categories, and reset test sessions.
+            <p className="admin-view-description">
+              {activeTab === null
+                ? "Choose a workspace from the launcher or Talent Operations Hub."
+                : activeProfileTab
+                  ? "Administrator profile information"
+                  : "Dashboard workspace"}
             </p>
           </div>
+          {isDedicatedWorkspace ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.push("/admin", { scroll: false })}
+              className="shrink-0 gap-2 font-semibold"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Admin Dashboard
+            </Button>
+          ) : activeTab !== null ? (
+            <button
+              type="button"
+              className="admin-view-close"
+              onClick={() => setActiveTab(null)}
+              aria-label={`Close ${activeViewTitle}`}
+              title="Close current view"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
 
         {/* Global Action Toasts */}
@@ -5878,127 +6280,69 @@ export default function AdminDashboard() {
         )}
 
         {/* SCREENING RESULTS TAB CONTAINER */}
-        <Card className="border-border/70 shadow-card bg-card rounded-2xl overflow-hidden flex flex-col">
+        <Card
+          className="admin-launcher-surface border-border/70 shadow-card bg-card rounded-2xl overflow-hidden flex flex-col"
+          style={{ display: activeProfileTab ? "none" : undefined }}
+        >
               
               {/* Tab Header Navigation */}
-              <div className="flex w-full shrink-0 flex-nowrap overflow-x-auto scrollbar-none border-b border-border/70 bg-muted/40 px-1 sm:px-2">
-                {adminPermissions.requirements && (
-                <button
-                  onClick={() => setActiveTab("requirements")}
-                  className={`min-w-max flex-[1_0_auto] px-2 py-3.5 font-semibold text-xs sm:px-3 sm:text-sm transition-all duration-200 border-b-2 flex flex-nowrap items-center justify-center gap-1.5 text-center leading-tight whitespace-nowrap ${
-                    activeTab === "requirements"
-                      ? "border-primary text-foreground bg-card"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <ClipboardList className="w-4 h-4 text-primary" />
-                  Requirements (BR / JD)
-                  <Badge className={`shrink-0 border-0 text-[10px] ${activeTab === "requirements" ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"}`}>
-                    {isDashboardBootstrapping || isJdLoading ? "…" : filteredJds.length}
-                  </Badge>
-                </button>
-                )}
-                {adminPermissions.corpPool && (
-                <button
-                  onClick={() => setActiveTab("employee")}
-                  className={`min-w-max flex-[1_0_auto] px-2 py-3.5 font-semibold text-xs sm:px-3 sm:text-sm transition-all duration-200 border-b-2 flex flex-nowrap items-center justify-center gap-1.5 text-center leading-tight whitespace-nowrap ${
-                    activeTab === "employee"
-                      ? "border-primary text-foreground bg-card"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Corp Pool
-                  <Badge className={`shrink-0 border-0 text-[10px] ${activeTab === "employee" ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"}`}>
-                    {isDashboardBootstrapping && employees.length === 0 ? "…" : employees.length}
-                  </Badge>
-                </button>
-                )}
-                {adminPermissions.candidates && (
-                <button
-                  onClick={() => setActiveTab("suitable")}
-                  className={`min-w-max flex-[1_0_auto] px-2 py-3.5 font-semibold text-xs sm:px-3 sm:text-sm transition-all duration-200 border-b-2 flex flex-nowrap items-center justify-center gap-1.5 text-center leading-tight whitespace-nowrap ${
-                    activeTab === "suitable"
-                      ? "border-primary text-foreground bg-card"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Suitable Candidates
-                  <Badge className={`shrink-0 border-0 text-[10px] ${activeTab === "suitable" ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"}`}>
-                    {isDashboardBootstrapping || loading ? "…" : suitableCandidates.length}
-                  </Badge>
-                </button>
-                )}
-                {adminPermissions.candidates && (
-                <button
-                  onClick={() => setActiveTab("unsuitable")}
-                  className={`min-w-max flex-[1_0_auto] px-2 py-3.5 font-semibold text-xs sm:px-3 sm:text-sm transition-all duration-200 border-b-2 flex flex-nowrap items-center justify-center gap-1.5 text-center leading-tight whitespace-nowrap ${
-                    activeTab === "unsuitable"
-                      ? "border-primary text-foreground bg-card"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Non-Suitable Candidates
-                  <Badge className={`shrink-0 border-0 text-[10px] ${activeTab === "unsuitable" ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"}`}>
-                    {isDashboardBootstrapping || loading ? "…" : unsuitableCandidates.length}
-                  </Badge>
-                </button>
-                )}
-                {adminPermissions.employeePortal && (
-                <button
-                  onClick={() => setActiveTab("employee-portal")}
-                  className={`min-w-max flex-[1_0_auto] px-2 py-3.5 font-semibold text-xs sm:px-3 sm:text-sm transition-all duration-200 border-b-2 flex flex-nowrap items-center justify-center gap-1.5 text-center leading-tight whitespace-nowrap ${
-                    activeTab === "employee-portal"
-                      ? "border-primary text-foreground bg-card"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Employee Portal
-                  <Badge className={`shrink-0 border-0 text-[10px] ${activeTab === "employee-portal" ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"}`}>
-                    {isDashboardBootstrapping && resourcePortalEmployees.length === 0
-                      ? "…"
-                      : resourcePortalEmployees.length ||
-                        Array.from(new Set(allTestResults.map((t) => t.employeeId))).length}
-                  </Badge>
-                </button>
-                )}
-                {canManageBootcamp && (
-                <button
-                  onClick={() => setActiveTab("slalom-bootcamp")}
-                  className={`min-w-max flex-[1_0_auto] px-2 py-3.5 font-semibold text-xs sm:px-3 sm:text-sm transition-all duration-200 border-b-2 flex flex-nowrap items-center justify-center gap-1.5 text-center leading-tight whitespace-nowrap ${
-                    activeTab === "slalom-bootcamp"
-                      ? "border-primary text-foreground bg-card"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <ClipboardList className="w-4 h-4 text-primary" />
-                  Bootcamp Management
-                </button>
-                )}
-                {adminPermissions.emailOutbox && (
-                <button
-                  onClick={() => setActiveTab("outbox")}
-                  className={`min-w-max flex-[1_0_auto] px-2 py-3.5 font-semibold text-xs sm:px-3 sm:text-sm transition-all duration-200 border-b-2 flex flex-nowrap items-center justify-center gap-1.5 text-center leading-tight whitespace-nowrap ${
-                    activeTab === "outbox"
-                      ? "border-primary text-foreground bg-card"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Mail className="w-4 h-4 text-primary" />
-                  Email Outbox
-                  <Badge className={`shrink-0 border-0 text-[10px] ${activeTab === "outbox" ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"}`}>
-                    {isDashboardBootstrapping || isEmailsLoading ? "…" : emails.length}
-                  </Badge>
-                </button>
-                )}
+              <div
+                role="tablist"
+                aria-label="Admin dashboard sections"
+                className="admin-launcher-grid grid w-full shrink-0 gap-2 p-2 sm:gap-2 sm:p-2"
+              >
+                {dashboardTabs.map(({ id, label, icon: Icon, count }) => {
+                  const isActive = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-controls="admin-dashboard-tab-content"
+                      onClick={() => {
+                        setActiveTab(id);
+                        router.push(`/admin?workspace=${encodeURIComponent(id)}`, { scroll: false });
+                      }}
+                      className="admin-launcher-tile relative flex min-h-[104px] flex-col items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    >
+                      <span className="admin-launcher-icon relative flex h-14 w-14 items-center justify-center">
+                        <FontAwesomeIcon
+                          icon={Icon}
+                          className="admin-launcher-glyph admin-launcher-glyph-shadow"
+                          aria-hidden="true"
+                        />
+                        <FontAwesomeIcon
+                          icon={Icon}
+                          className="admin-launcher-glyph admin-launcher-glyph-main"
+                          aria-hidden="true"
+                        />
+                        {count !== undefined && isActive && (
+                          <Badge className={`absolute -right-1.5 -top-1.5 min-w-5 justify-center border-0 px-1.5 py-0.5 text-[10px] ${
+                            isActive ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground shadow-sm"
+                          }`}>
+                            {count}
+                          </Badge>
+                        )}
+                      </span>
+                      <span className="max-w-full text-xs font-semibold leading-tight sm:text-sm">{label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Candidates List Container */}
-              <div className="p-6">
+              <div
+                id="admin-dashboard-tab-content"
+                role="tabpanel"
+                className="p-6"
+                style={{ display: isMainDataTab || !anyTabAllowed ? undefined : "none" }}
+              >
                 {!anyTabAllowed ? (
                   <div className="py-16 text-center text-sm text-muted-foreground">
                     Your account has not been given access to any dashboard tabs yet. Ask the main admin to tick the sections you need under Portal Config.
                   </div>
-                ) : isTabContentLoading ? (
+                ) : activeTab === null || !isMainDataTab ? null : isTabContentLoading ? (
                   <ScreeningTableSkeleton
                     variant={
                       activeTab === "requirements"
@@ -6113,8 +6457,8 @@ export default function AdminDashboard() {
 
                     {/* Requirements Table */}
                     <div className="border border-border rounded-2xl overflow-hidden">
-                      <div className="overflow-auto max-h-[500px]">
-                        <table className="w-full text-left border-collapse text-xs">
+                      <div className="requirements-table-scroll overflow-auto max-h-[500px]">
+                        <table className="admin-grid-table requirements-table min-w-[1420px] w-full text-left border-collapse">
                           <thead>
                             <tr className="bg-slate-100/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-border text-slate-500 font-extrabold uppercase tracking-wider text-[10px] sticky top-0 z-10">
                               <th className="p-3 w-10 text-center">
@@ -6131,9 +6475,9 @@ export default function AdminDashboard() {
                               <th className="p-3 w-8"></th>
                               <th className="p-3 w-20">BR ID</th>
                               <th className="p-3 w-1/5">Requirement / File</th>
-                              <th className="p-3 w-1/5">Mandatory Skills</th>
-                              <th className="p-3 w-1/5">Primary Skills</th>
-                              <th className="p-3 w-40">Creator / RM</th>
+                              <th className="p-3 w-1/5 min-w-[15rem]">Mandatory Skills</th>
+                              <th className="p-3 w-1/5 min-w-[15rem]">Primary Skills</th>
+                              <th className="p-3 w-64 min-w-[16rem]">Creator / RM</th>
                               <th className="p-3 w-28">Created Date</th>
                               <th className="p-3 w-40 text-center">Actions</th>
                             </tr>
@@ -6181,7 +6525,15 @@ export default function AdminDashboard() {
 
                                 return (
                                   <React.Fragment key={j.id}>
-                                    <tr className={`hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors duration-150 ${
+                                    <tr
+                                      data-row-shade={requirementRowStripeById.get(j.id)}
+                                      data-row-highlighted={
+                                        selectedJdIds.includes(j.id) || isActive || isDuplicate
+                                      }
+                                      data-selected={selectedJdIds.includes(j.id)}
+                                      data-active={isActive}
+                                      data-duplicate={isDuplicate}
+                                      className={`admin-data-row hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors duration-150 ${
                                       selectedJdIds.includes(j.id) ? "bg-indigo-50/20 dark:bg-indigo-950/20" : ""
                                     } ${
                                       isActive ? "bg-indigo-50/10 dark:bg-indigo-950/10" : ""
@@ -6281,7 +6633,7 @@ export default function AdminDashboard() {
                                           </div>
                                         )}
                                       </td>
-                                      <td className="p-3">
+                                      <td className="p-3 min-w-[15rem]">
                                         <RequirementSkillChips
                                           skills={mandatorySkills}
                                           emptyLabel="No mandatory skills"
@@ -6307,7 +6659,7 @@ export default function AdminDashboard() {
                                           chipClassName="bg-indigo-100 dark:bg-indigo-950/50 border-0 text-indigo-800 dark:text-indigo-200 text-[9px] px-1.5 py-0 font-bold"
                                         />
                                       </td>
-                                      <td className="p-3">
+                                      <td className="p-3 min-w-[15rem]">
                                         <RequirementSkillChips
                                           skills={primarySkills}
                                           emptyLabel="No primary skills"
@@ -6333,14 +6685,14 @@ export default function AdminDashboard() {
                                           chipClassName="bg-secondary border-0 text-muted-foreground text-[9px] px-1.5 py-0 font-bold"
                                         />
                                       </td>
-                                      <td className="p-3">
+                                      <td className="p-3 min-w-[16rem]">
                                         {editingJdId === j.id ? (
                                           <div className="flex items-center gap-1">
                                             <input
                                               type="text"
                                               value={editingRmEmail}
                                               onChange={(e) => setEditingRmEmail(e.target.value)}
-                                              className="w-40 p-1 text-[10px] font-bold rounded border border-indigo-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-indigo-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200"
+                                              className="w-56 p-1 text-[10px] font-bold rounded border border-indigo-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-indigo-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200"
                                               placeholder="RM Email"
                                               autoFocus
                                             />
@@ -6361,7 +6713,7 @@ export default function AdminDashboard() {
                                           </div>
                                         ) : (
                                           <div className="flex items-center gap-1 group">
-                                            <span className="max-w-[160px] break-all font-semibold text-slate-700 dark:text-slate-200" title={creatorEmail}>
+                                            <span className="whitespace-nowrap font-semibold text-slate-700 dark:text-slate-200" title={creatorEmail}>
                                               {creatorEmail}
                                             </span>
                                             <button
@@ -6793,7 +7145,7 @@ export default function AdminDashboard() {
                       {/* Employee Table */}
                       <div className="border border-border rounded-2xl overflow-hidden">
                         <div className="overflow-auto max-h-[500px]">
-                          <table className="w-full text-left border-collapse text-xs">
+                          <table className="admin-grid-table corp-pool-table min-w-[1100px] w-full text-left border-collapse">
                             <thead>
                               <tr className="bg-slate-100/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-border text-slate-500 font-extrabold uppercase tracking-wider text-[10px] sticky top-0 z-10">
                                 <th className="p-3 w-10 text-center">
@@ -6843,7 +7195,14 @@ export default function AdminDashboard() {
                                   {group.employees.map(emp => {
                                 const skillChips = personSkillChips(emp);
                                 return (
-                                  <tr key={emp.employee_id} className={`hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors duration-150 ${
+                                  <tr
+                                    data-row-shade={corpPoolRowStripeById.get(emp.employee_id)}
+                                    data-row-highlighted={
+                                      selectedPoolIdSet.has(emp.employee_id) ||
+                                      Boolean(emp.shortlisted) ||
+                                      selectedEmployeeIds.includes(emp.employee_id)
+                                    }
+                                    className={`admin-data-row hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors duration-150 ${
                                     selectedPoolIdSet.has(emp.employee_id)
                                       ? "bg-sky-50/70 dark:bg-sky-950/25"
                                       : emp.shortlisted
@@ -7563,7 +7922,7 @@ export default function AdminDashboard() {
 
                     <div className="border border-border rounded-2xl overflow-hidden">
                       <div className="overflow-auto max-h-[600px]">
-                        <table className="w-full text-left border-collapse text-xs min-w-[1430px]">
+                        <table className="admin-grid-table employee-portal-table w-full text-left border-collapse min-w-[1430px]">
                           <thead>
                             <tr className="bg-slate-100/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-border text-slate-500 font-extrabold uppercase tracking-wider text-[10px] sticky top-0 z-10">
                               <th className="p-3 w-10 text-center">
@@ -7598,7 +7957,7 @@ export default function AdminDashboard() {
                           </thead>
                           <tbody className="divide-y divide-indigo-50/50 dark:divide-slate-800/50">
                             {portalPageRows
-                              .map(account => {
+                              .map((account, accountIndex) => {
                                 const isExpanded = !!expandedEmployees[account.employee_id];
                                 const statusLabel = getPortalTestStatusLabel(account.test_status);
                                 const videoTest = portalVideoTest(account);
@@ -7614,6 +7973,8 @@ export default function AdminDashboard() {
                                 return (
                                   <React.Fragment key={account.employee_id}>
                                     <tr
+                                      data-row-shade={accountIndex % 2 === 0 ? "odd" : "even"}
+                                      data-row-highlighted={selectedPortalEmployeeIds.includes(account.employee_id)}
                                       className={`hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors duration-150 ${
                                         selectedPortalEmployeeIds.includes(account.employee_id)
                                           ? "bg-indigo-50/20 dark:bg-indigo-950/20"
@@ -8844,8 +9205,207 @@ export default function AdminDashboard() {
           </div>
         </Card>
 
+        {activeTab === "candidate-analytics" && (
+          <section className="space-y-5" aria-label="Candidate analytics dashboard">
+            <Card className="p-5 border-border bg-card shadow-sm">
+              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(240px,360px)] md:items-end">
+                <div className="space-y-2">
+                  <label htmlFor="candidate-analytics-search" className="text-xs font-bold text-muted-foreground">
+                    Search candidates
+                  </label>
+                  <input
+                    id="candidate-analytics-search"
+                    type="search"
+                    value={candidateAnalyticsSearch}
+                    onFocus={() => setCandidateAnalyticsResultsOpen(true)}
+                    onChange={(event) => {
+                      setCandidateAnalyticsSearch(event.target.value);
+                      setCandidateAnalyticsResultsOpen(true);
+                    }}
+                    placeholder="Search by name, email, resume, or skill"
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                  {candidateAnalyticsResultsOpen && (
+                  <div className="overflow-hidden rounded-lg border border-border/70">
+                    <div className="flex items-center justify-between border-b border-border/70 bg-muted/40 px-3 py-1.5">
+                      <span className="text-[11px] font-semibold text-muted-foreground">Matching candidates</span>
+                      <button
+                        type="button"
+                        onClick={() => setCandidateAnalyticsResultsOpen(false)}
+                        aria-label="Close candidate search results"
+                        title="Close search results"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto" role="listbox" aria-label="Matching candidates">
+                    {analyticsCandidates.slice(0, 6).map((candidate) => {
+                      const candidateId = String(candidate.id);
+                      const isSelected = analyticsCandidate?.id === candidate.id;
+                      const candidateName = candidate.parsed?.personal?.fullName || candidate.filename || "Unnamed candidate";
+                      return (
+                        <button
+                          key={candidateId}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => setCandidateAnalyticsCandidateId(candidateId)}
+                          className={`flex w-full items-center justify-between gap-3 border-b border-border/60 px-3 py-2 text-left last:border-0 ${isSelected ? "bg-primary/10" : "hover:bg-muted/60"}`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-foreground">{candidateName}</span>
+                            <span className="block truncate text-xs text-muted-foreground">{candidate.parsed?.personal?.email || candidate.filename || "Resume profile"}</span>
+                          </span>
+                          {isSelected && <span className="shrink-0 text-xs font-semibold text-primary">Selected</span>}
+                        </button>
+                      );
+                    })}
+                    {analyticsCandidates.length === 0 && (
+                      <p className="px-3 py-4 text-sm text-muted-foreground">No candidates match this search.</p>
+                    )}
+                  </div>
+                  </div>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="candidate-analytics-role" className="text-xs font-bold text-muted-foreground">Target role</label>
+                  <select
+                    id="candidate-analytics-role"
+                    value={analyticsJd?.id || ""}
+                    onChange={(event) => setCandidateAnalyticsJdId(event.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+                    disabled={jds.length === 0}
+                  >
+                    {jds.length === 0 ? (
+                      <option value="">No job descriptions available</option>
+                    ) : jds.map((jd) => (
+                      <option key={jd.id} value={jd.id}>
+                        {jd.fileName || extractJobTitleFromJd(jd.jdText || "", "Untitled role")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </Card>
+
+            {analyticsCandidate ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                  {[
+                    { label: "Skills match", value: analyticsMatch ? `${analyticsMatch.score}%` : "—", detail: analyticsMatch ? `${analyticsMatch.matchedCount} of ${analyticsMatch.requiredCount} role skills matched` : "Select a role with skill criteria" },
+                    { label: "Experience", value: `${analyticsExperienceYears.toFixed(1)} yrs`, detail: analyticsExpectedYears ? `Role target: ${analyticsExpectedYears}+ yrs` : "Role does not specify years" },
+                    { label: "Certifications", value: String(analyticsCertifications.length), detail: analyticsRequiresCertification ? "Certification requested by role" : "No certification requirement stated" },
+                    { label: "Projects", value: String(analyticsProjects.length), detail: analyticsRequiresProjects ? "Projects requested by role" : "No project requirement stated" },
+                    { label: "Assessment", value: analyticsHasAssessment ? `${Math.round(analyticsAssessment)}%` : "—", detail: analyticsHasAssessment ? "Existing resume assessment score" : "No assessment score recorded" },
+                  ].map((metric) => (
+                    <Card key={metric.label} className="p-4 border-border bg-card shadow-sm">
+                      <p className="text-xs font-semibold text-muted-foreground">{metric.label}</p>
+                      <p className="mt-1 text-2xl font-bold text-foreground">{metric.value}</p>
+                      <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{metric.detail}</p>
+                    </Card>
+                  ))}
+                </div>
+
+                <Card className="p-5 border-border bg-card shadow-sm">
+                  <div className="mb-4">
+                    <h2 className="text-base font-bold text-foreground">Candidate vs role expectations</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">Percentages compare resume evidence with requirements stated in the selected job description. Unspecified criteria are omitted.</p>
+                  </div>
+                  {analyticsComparison.length ? (
+                    <div className="h-[320px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={analyticsComparison}
+                          margin={{ top: 12, right: 20, bottom: 8, left: 8 }}
+                          barCategoryGap="28%"
+                          barGap={5}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="dimension" />
+                          <YAxis domain={[0, 100]} />
+                          <Bar dataKey="candidate" name="Candidate" fill="#6366f1" />
+                          <Bar dataKey="roleTarget" name="Role Target" fill="#f59e42" />
+                          <Legend />
+                          <Tooltip />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <p className="py-12 text-center text-sm text-muted-foreground">Choose a role with available requirements or assessment data to compare.</p>
+                  )}
+                </Card>
+
+                {analyticsMatch?.skillBreakdown?.length ? (
+                  <Card className="p-5 border-border bg-card shadow-sm">
+                    <h2 className="mb-3 text-base font-bold text-foreground">Role skill evidence</h2>
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {analyticsMatch.skillBreakdown.map((skill) => (
+                        <div key={skill.skill} className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
+                          <span className="truncate text-sm font-medium text-foreground">{skill.skill}</span>
+                          <span className="shrink-0 text-xs font-semibold text-muted-foreground">{Math.round(skill.credit * 100)}% match</span>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                ) : null}
+              </>
+            ) : (
+              <Card className="p-10 text-center text-sm text-muted-foreground">No candidate profiles are available for analytics.</Card>
+            )}
+          </section>
+        )}
+
+        {activeProfileTab && (
+          <Card className="admin-profile-view">
+            <div className="admin-profile-view-heading">
+              <span className="admin-profile-view-icon">
+                <FontAwesomeIcon icon={activeProfileTab.icon} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="admin-view-eyebrow">Admin Profile</p>
+                <h2>{activeProfileTab.label}</h2>
+              </div>
+            </div>
+            {activeProfileTab.id === "profile-org-chart" ? (
+              <div className="admin-org-chart" aria-label="Administrator organization chart">
+                <div className="admin-org-chart-node admin-org-chart-current">
+                  <FontAwesomeIcon icon={faCircleUser} aria-hidden="true" />
+                  <span>{adminEmail || "Signed-in administrator"}</span>
+                  <small>{isSuperAdmin ? "Super Admin" : "Admin"}</small>
+                </div>
+                <div className="admin-org-chart-connector" aria-hidden="true" />
+                <div className="admin-org-chart-branches">
+                  <div className="admin-org-chart-node">
+                    <FontAwesomeIcon icon={faUserTie} aria-hidden="true" />
+                    <span>Reporting Manager</span>
+                    <small>Not provided</small>
+                  </div>
+                  <div className="admin-org-chart-node">
+                    <FontAwesomeIcon icon={faUsers} aria-hidden="true" />
+                    <span>Team / Department</span>
+                    <small>Not provided</small>
+                  </div>
+                </div>
+                <p className="admin-org-chart-note">
+                  Reporting relationships are not available in the current administrator profile data.
+                </p>
+              </div>
+            ) : (
+              <dl className="admin-profile-detail">
+                <dt>{activeProfileTab.label}</dt>
+                <dd>{activeProfileTab.value}</dd>
+              </dl>
+            )}
+          </Card>
+        )}
+
         {/* Admin Controls Section */}
-        {adminPermissions.adminControls && (
+        {((adminPermissions.adminControls &&
+          (activeTab === "ingestion" ||
+            activeTab === "percentage" ||
+            activeTab === "reset-candidate")) ||
+          (canManagePortalConfig && activeTab === "portal-config")) && (
         <div className="mt-8 space-y-4">
           <div className="flex items-center gap-3 px-1">
             <div className="h-px flex-1 bg-gradient-to-r from-cyan-400 via-violet-500 to-fuchsia-400" />
@@ -8853,9 +9413,15 @@ export default function AdminDashboard() {
             <div className="h-px flex-1 bg-gradient-to-r from-fuchsia-400 via-violet-500 to-cyan-400" />
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+          <div className="grid grid-cols-1 gap-6 items-stretch">
           {/* INGESTION PIPELINE CONTROL CARD */}
-          <Card className="p-5 border-indigo-150 dark:border-slate-800 shadow-md bg-card rounded-3xl relative overflow-hidden flex flex-col h-full">
+          <Card
+            id="admin-control-ingestion"
+            role="tabpanel"
+            hidden={activeTab !== "ingestion"}
+            style={{ display: activeTab === "ingestion" ? undefined : "none" }}
+            className="p-5 border-indigo-150 dark:border-slate-800 shadow-md bg-card rounded-3xl relative overflow-hidden flex flex-col h-full"
+          >
             <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" />
             
             <div className="flex justify-between items-start gap-3 pb-4 border-b border-border mb-4">
@@ -9125,9 +9691,25 @@ export default function AdminDashboard() {
             </div>
           </Card>
 
-          <div className="flex flex-col gap-4 h-full">
+          <div
+            className="flex flex-col gap-4 h-full"
+            style={{
+              display:
+                activeTab === "percentage" ||
+                activeTab === "reset-candidate" ||
+                activeTab === "portal-config"
+                  ? undefined
+                  : "none",
+            }}
+          >
           {/* PERCENTAGE MATCHING */}
-          <Card className="p-5 border-border shadow-md bg-card rounded-3xl relative overflow-hidden">
+          <Card
+            id="admin-control-percentage"
+            role="tabpanel"
+            hidden={activeTab !== "percentage"}
+            style={{ display: activeTab === "percentage" ? undefined : "none" }}
+            className="p-5 border-border shadow-md bg-card rounded-3xl relative overflow-hidden"
+          >
             <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-cyan-500 to-indigo-500" />
 
             <div className="flex items-center gap-2.5 pb-4 border-b border-border mb-4">
@@ -9179,9 +9761,21 @@ export default function AdminDashboard() {
             </div>
           </Card>
 
-          <div className={`grid grid-cols-1 ${canManagePortalConfig ? "sm:grid-cols-2" : ""} gap-4 flex-1 items-stretch`}>
+          <div
+            className={`grid grid-cols-1 ${canManagePortalConfig ? "sm:grid-cols-2" : ""} gap-4 flex-1 items-stretch`}
+            style={{
+              display:
+                activeTab === "reset-candidate" || activeTab === "portal-config"
+                  ? undefined
+                  : "none",
+            }}
+          >
           {/* RESET CANDIDATE SESSION CARD */}
-          <Card className="p-5 border-border shadow-md bg-card rounded-3xl relative overflow-hidden flex flex-col">
+          <Card
+            hidden={activeTab !== "reset-candidate"}
+            style={{ display: activeTab === "reset-candidate" ? undefined : "none" }}
+            className="p-5 border-border shadow-md bg-card rounded-3xl relative overflow-hidden flex flex-col"
+          >
             <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-amber-500 to-orange-500" />
 
             <div className="flex items-center gap-2.5 pb-4 border-b border-border mb-4">
@@ -9229,7 +9823,13 @@ export default function AdminDashboard() {
 
           {/* PORTAL TAB CONFIGURATION CARD */}
           {canManagePortalConfig && (
-          <Card className="p-5 border-border shadow-md bg-card rounded-3xl relative overflow-hidden flex flex-col">
+          <Card
+            id="admin-control-portal-config"
+            role="tabpanel"
+            hidden={activeTab !== "portal-config"}
+            style={{ display: activeTab === "portal-config" ? undefined : "none" }}
+            className="p-5 border-border shadow-md bg-card rounded-3xl relative overflow-hidden flex flex-col"
+          >
             <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-violet-500 to-indigo-500" />
 
             <div className="flex items-center gap-2.5 pb-4 border-b border-border mb-4">
@@ -9297,7 +9897,7 @@ export default function AdminDashboard() {
         )}
 
         {/* System Logs Section */}
-        {portalSettings.showSystemLogsViewer && adminPermissions.systemLogs && (
+        {((activeTab === "logs" && portalSettings.showSystemLogsViewer) || activeTab === "system-logs") && adminPermissions.systemLogs && (
         <Card className="p-6 border-indigo-150 dark:border-slate-800 shadow-md bg-card rounded-3xl relative overflow-hidden mt-8">
           <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" />
           
@@ -9626,6 +10226,7 @@ export default function AdminDashboard() {
           </div>
         </Card>
         )}
+        </section>
       </main>
 
       {showDetails && selectedResume && (
