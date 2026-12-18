@@ -149,6 +149,9 @@ export interface TestQuestion {
   question_text: string;
   options: string[];
   correct_option_index: number;
+  correct_answers?: number[];
+  selection_type?: "single" | "multiple";
+  max_selections?: number;
   explanation: string;
   difficulty: DifficultyLevel;
   topic_id: string;

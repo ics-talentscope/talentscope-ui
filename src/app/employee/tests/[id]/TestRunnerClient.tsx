@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ResultsView, type ResultReviewItem } from "@/components/test-view";
-import { CheckCircle2, Clock, Flag, XCircle, Zap, ArrowRight,
+import { Check, CheckCircle2, Clock, Flag, XCircle, Zap, ArrowRight,
   Loader2, AlertTriangle, Send, Camera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageLoadingSkeleton } from "@/components/ui/skeleton";
@@ -26,9 +26,23 @@ import {
 const DEFAULT_TIME_LIMIT_SECONDS = 1800;
 const PRODUCT_ASSESSMENT_HISTORY_TOPIC_ID = "resource-product-assessment-history";
 
+function isMultipleAnswerQuestion(question: TestQuestion | null | undefined): boolean {
+  return question?.selection_type === "multiple"
+    || (
+      question?.selection_type == null
+      && Array.isArray(question?.correct_answers)
+      && question.correct_answers.length > 1
+    );
+}
+
 function buildReviewItems(
   questions: TestQuestion[] | null | undefined,
-  attempts: Array<{ question_id: string; selected_option_index?: number | null; is_correct?: boolean | null }> | null | undefined,
+  attempts: Array<{
+    question_id: string;
+    selected_option_index?: number | null;
+    selected_option_indices?: number[] | null;
+    is_correct?: boolean | null;
+  }> | null | undefined,
   answersByIndex?: Record<number, number | number[]>
 ): ResultReviewItem[] {
   if (!questions?.length) return [];
@@ -37,18 +51,27 @@ function buildReviewItems(
     .sort((a, b) => a.question_index - b.question_index)
     .flatMap((q, idx) => {
       const attempt = byQuestionId.get(q.id);
+      const selectedIndices = Array.isArray(attempt?.selected_option_indices)
+        ? attempt.selected_option_indices
+        : [];
       const selectedValue =
-        attempt?.selected_option_index ??
+        selectedIndices.length
+          ? selectedIndices
+          : attempt?.selected_option_index ??
         answersByIndex?.[q.question_index] ??
         answersByIndex?.[idx] ??
         null;
-      const selected = Array.isArray(selectedValue) ? (selectedValue[0] ?? null) : selectedValue;
-      if (selected == null) return [];
+      const selected = Array.isArray(selectedValue) ? selectedValue : [selectedValue];
+      if (selectedValue == null) return [];
+      const selectedOptionIndices = selected.filter(
+        (value): value is number => typeof value === "number"
+      );
       return [{
         question_index: q.question_index ?? idx,
         question_text: q.question_text,
         options: q.options ?? [],
-        selected_option_index: selected,
+        selected_option_index: selectedOptionIndices[0] ?? null,
+        selected_option_indices: selectedOptionIndices,
         is_correct: attempt?.is_correct ?? null,
       }];
     });
@@ -166,7 +189,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
   const [answers,     setAnswers]     = useState<Record<number, number | number[]>>({});
   const [timeLeft,    setTimeLeft]    = useState<number | null>(null);
   const [msg,         setMsg]         = useState<string | null>(null);
-  const [submitted,   setSubmitted]   = useState<{ correct: number; total: number; accuracy_pct: number; ai_analysis?: string; topic_title: string } | null>(null);
+  const [submitted,   setSubmitted]   = useState<{ correct: number; total: number; accuracy_pct: number; correct_marks?: number; total_marks?: number; ai_analysis?: string; topic_title: string } | null>(null);
   const [reviewItems, setReviewItems] = useState<ResultReviewItem[]>([]);
   const [isArchivedReview, setIsArchivedReview] = useState(false);
   const [videoUploadState, setVideoUploadState] = useState<VideoUploadState>("pending");
@@ -303,6 +326,8 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
             correct,
             total,
             accuracy_pct: accuracy,
+            correct_marks: testData.correct_marks,
+            total_marks: testData.total_marks,
             ai_analysis: testData.ai_analysis ?? undefined,
             topic_title: testData.topic_title ?? "",
           });
@@ -703,6 +728,8 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
           correct: res.correct ?? 0,
           total: res.total ?? questions?.length ?? 25,
           accuracy_pct: res.accuracy ?? 0,
+          correct_marks: res.correct_marks,
+          total_marks: res.total_marks,
           topic_title: (test as any)?.topic_title ?? "",
         });
         setReviewItems(buildReviewItems(res.questions, res.attempts));
@@ -719,6 +746,8 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
         correct: res.correct,
         total: res.total,
         accuracy_pct: res.accuracy,
+        correct_marks: res.correct_marks,
+        total_marks: res.total_marks,
         ai_analysis: res.ai_analysis,
         topic_title: (test as any)?.topic_title ?? "",
       });
@@ -754,15 +783,18 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
   }
 
   function selectAnswer(qIdx: number, optionIdx: number) {
-    const question = questions?.[qIdx] as any;
-    const isMultiple = Array.isArray(question?.correct_answers) && question.correct_answers.length > 1;
+    const question = questions?.[qIdx];
+    const isMultiple = isMultipleAnswerQuestion(question);
     setAnswers((prev) => {
       if (!isMultiple) return { ...prev, [qIdx]: optionIdx };
       const existing = prev[qIdx];
       const selected = Array.isArray(existing) ? existing : [];
+      const maxSelections = question?.max_selections ?? 1;
       const next = selected.includes(optionIdx)
         ? selected.filter((index) => index !== optionIdx)
-        : [...selected, optionIdx];
+        : selected.length < maxSelections
+          ? [...selected, optionIdx]
+          : selected;
       return { ...prev, [qIdx]: next };
     });
   }
@@ -920,6 +952,7 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
   const isFlagged  = flags.has(currentIdx);
   const selected   = answers[currentIdx];
   const selectedList = Array.isArray(selected) ? selected : (selected == null ? [] : [selected]);
+  const isMultiple = isMultipleAnswerQuestion(currentQ);
 
   return (
     <div className={`max-w-3xl mx-auto px-4 py-6 space-y-6 ${phase === "running" ? "select-none" : ""} ${showProctorWarning || awaitingFullscreen ? "pointer-events-none" : ""}`}>
@@ -981,6 +1014,11 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
         <h2 className="text-lg font-bold leading-snug text-foreground">
           {(currentQ as any).question_text}
         </h2>
+        {isMultiple && (
+          <p className="text-xs font-medium text-muted-foreground">
+            Select all correct answers.
+          </p>
+        )}
 
         {/* option buttons */}
         <div className="space-y-3">
@@ -997,14 +1035,19 @@ export default function TestRunnerClient({ testId, bufferOnLoad = false }: { tes
                     : "border-border hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-indigo-50/50 dark:hover:bg-slate-800 text-muted-foreground"
                   }
                 `}
-                aria-pressed={isSelected}
+                role={isMultiple ? "checkbox" : "radio"}
+                aria-checked={isMultiple ? isSelected : undefined}
+                aria-pressed={isMultiple ? undefined : isSelected}
               >
                 <span className="inline-flex items-center gap-3">
                   <span className={`
-                    w-7 h-7 rounded-full border-2 flex items-center justify-center text-xs font-extrabold transition-all
+                    w-7 h-7 border-2 flex items-center justify-center text-xs font-extrabold transition-all
+                    ${isMultiple ? "rounded-md" : "rounded-full"}
                     ${isSelected ? "border-indigo-500 bg-indigo-500 text-white shadow-md shadow-indigo-500/25" : "border-indigo-200 dark:border-slate-700 text-indigo-400 dark:text-violet-400"}
                   `}>
-                    {String.fromCharCode(65 + i)}
+                    {isMultiple && isSelected
+                      ? <Check className="w-4 h-4" strokeWidth={3} />
+                      : String.fromCharCode(65 + i)}
                   </span>
                   {option}
                 </span>

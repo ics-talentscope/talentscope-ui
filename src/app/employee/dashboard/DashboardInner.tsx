@@ -38,6 +38,10 @@ function displayAssessmentTitle(title: string | null | undefined): string {
   return String(title || "").replace(/\s+\(previous(?: attempt)?\)$/i, "").trim();
 }
 
+function formatAssessmentMarks(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0$/, "");
+}
+
 function computeWeeklyAverage(weekStart: string, results: any[]): number {
   const start = new Date(weekStart);
   if (Number.isNaN(start.getTime())) return 0;
@@ -308,7 +312,9 @@ export function DashboardInner() {
                 </p>
                 <h2 className="mt-1 text-xl font-bold text-foreground">{displayAssessmentTitle(completedAssessment.topic_title)}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Score: {completedAssessment.score_correct}/{completedAssessment.total_questions} (
+                  Score: {completedAssessment.correct_marks != null && completedAssessment.total_marks != null
+                    ? `${formatAssessmentMarks(completedAssessment.correct_marks)} / ${formatAssessmentMarks(completedAssessment.total_marks)} points`
+                    : `${completedAssessment.score_correct}/${completedAssessment.total_questions}`} (
                   {completedAssessment.score_percent}%)
                   {completedAssessment.completed_at
                     ? ` · ${toDateStr(completedAssessment.completed_at)}`
