@@ -9,7 +9,8 @@ export type ResultReviewItem = {
   question_index: number;
   question_text: string;
   options: string[];
-  selected_option_index: number | null;
+  selected_option_index?: number | null;
+  selected_option_indices?: number[];
   is_correct: boolean | null;
 };
 
@@ -17,11 +18,19 @@ function optionLabel(index: number): string {
   return String.fromCharCode(65 + index);
 }
 
+function formatMarks(value: number): string {
+  return Number.isInteger(value)
+    ? String(value)
+    : value.toFixed(2).replace(/0$/, "");
+}
+
 function ResultsView(props: {
   result: {
     correct: number;
     total: number;
     accuracy_pct: number;
+    correct_marks?: number;
+    total_marks?: number;
     ai_analysis?: string;
     topic_title: string;
   };
@@ -31,13 +40,24 @@ function ResultsView(props: {
   isArchivedReview?: boolean;
   hideVideoStatus?: boolean;
 }) {
-  const { correct = 0, total = 0, accuracy_pct = 0, ai_analysis, topic_title } = props.result;
+  const {
+    correct = 0,
+    total = 0,
+    accuracy_pct = 0,
+    correct_marks,
+    total_marks,
+    ai_analysis,
+    topic_title,
+  } = props.result;
   const [reviewOpen, setReviewOpen] = useState(false);
   const videoUploadState = props.videoUploadState ?? "done";
   const hideVideoStatus = props.hideVideoStatus === true || props.isArchivedReview === true;
   const reviewItems = props.reviewItems ?? [];
   const answersMissing =
-    reviewItems.length > 0 && reviewItems.every((item) => item.selected_option_index == null);
+    reviewItems.length > 0 && reviewItems.every(
+      (item) => item.selected_option_index == null
+        && (!item.selected_option_indices || item.selected_option_indices.length === 0)
+    );
   const pct = accuracy_pct;
   const accent = pct >= 75
     ? "text-emerald-600"
@@ -62,7 +82,14 @@ function ResultsView(props: {
       >
         <div className="absolute top-0 right-0 w-24 h-24 bg-white rounded-full -translate-y-1/2 translate-x-1/3 blur-2xl opacity-10 pointer-events-none" />
         <p className="text-indigo-200 uppercase tracking-[0.2em] text-[10px] font-bold mb-2">Your Score</p>
-        <p className={`text-6xl font-extrabold ${accent}`}>{correct} / {total}</p>
+        {correct_marks != null && total_marks != null && (
+          <p className={`text-5xl font-extrabold ${accent}`}>
+            {formatMarks(correct_marks)} / {formatMarks(total_marks)} points
+          </p>
+        )}
+        {correct_marks == null || total_marks == null ? (
+          <p className={`text-6xl font-extrabold ${accent}`}>{correct} / {total}</p>
+        ) : null}
         <p className="text-indigo-200 text-sm mt-1.5">{pct}% accuracy</p>
       </motion.div>
 
@@ -131,7 +158,9 @@ function ResultsView(props: {
                 </div>
                 <ul className="space-y-1.5 pl-6">
                   {item.options.map((option, idx) => {
-                    const isSelected = item.selected_option_index === idx;
+                    const isSelected = item.selected_option_indices
+                      ? item.selected_option_indices.includes(idx)
+                      : item.selected_option_index === idx;
                     const cls = isSelected && item.is_correct === true
                       ? "text-emerald-700 dark:text-emerald-300 font-medium"
                       : isSelected && item.is_correct === false
@@ -151,7 +180,8 @@ function ResultsView(props: {
                     );
                   })}
                 </ul>
-                {item.selected_option_index == null && (
+                {item.selected_option_index == null
+                  && (!item.selected_option_indices || item.selected_option_indices.length === 0) && (
                   <p className="text-xs text-muted-foreground pl-6">Not answered / selection not stored</p>
                 )}
               </div>
