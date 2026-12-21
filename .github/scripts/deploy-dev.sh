@@ -53,10 +53,11 @@ cd "$DEPLOY_ROOT"
   echo "Compose service '$SERVICE' was not found in $COMPOSE_FILE." >&2
   exit 1
 }
-"${COMPOSE[@]}" config --images | grep -Fxq "$IMAGE" || {
-  echo "Compose service '$SERVICE' must use image $IMAGE." >&2
+UI_CONFIG_IMAGE="$("${COMPOSE[@]}" config --format json | python3 -c 'import json,sys; data=json.load(sys.stdin); print(data.get("services", {}).get("ui", {}).get("image", ""))')"
+if [[ "$UI_CONFIG_IMAGE" != "$IMAGE" ]]; then
+  echo "Compose service '$SERVICE' must use image $IMAGE; configured image is '${UI_CONFIG_IMAGE:-<none>}'." >&2
   exit 1
-}
+fi
 
 echo "== Sync UI $SHA -> $APP_DIR"
 sudo mkdir -p "$APP_DIR"
