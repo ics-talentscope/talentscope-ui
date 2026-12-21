@@ -7192,10 +7192,11 @@ export default function AdminDashboard() {
                                       }
                                     />
                                   )}
-                                  {group.employees.map(emp => {
+                                  {group.employees.map((emp, employeeIndex) => {
                                 const skillChips = personSkillChips(emp);
                                 return (
                                   <tr
+                                    key={`${group.key}:${emp.employee_id || `row-${employeeIndex}`}`}
                                     data-row-shade={corpPoolRowStripeById.get(emp.employee_id)}
                                     data-row-highlighted={
                                       selectedPoolIdSet.has(emp.employee_id) ||
